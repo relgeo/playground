@@ -166,7 +166,8 @@ function focusNextControl(view: EditorView): boolean {
     '[tabindex]:not([tabindex="-1"])',
   ].join(',');
   const next = Array.from(document.querySelectorAll<HTMLElement>(focusableSelector))
-    .find((element) => Boolean(panel.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING));
+    .find((element) => !panel.contains(element)
+      && Boolean(panel.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING));
 
   if (!next) return false;
   next.focus();

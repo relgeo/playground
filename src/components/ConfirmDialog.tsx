@@ -65,7 +65,10 @@ export function ConfirmDialog({
 
     const element = returnFocusRef.current;
     const frame = window.requestAnimationFrame(() => {
-      if (element.isConnected && !element.hasAttribute('disabled')) element.focus();
+      if (!element.isConnected || element.hasAttribute('disabled')) return;
+      const details = element.closest('details');
+      if (details) details.open = true;
+      element.focus();
     });
     returnFocusRef.current = null;
     return () => window.cancelAnimationFrame(frame);

@@ -45,6 +45,24 @@ async function openPlaygroundWithoutRequiringReady(page: Page) {
   await expect(page.locator('main')).not.toHaveAttribute('aria-busy', 'true', { timeout: 20_000 });
 }
 
+async function openFileActions(page: Page) {
+  const menu = page.locator('.file-actions-menu');
+  if (!(await menu.getAttribute('open'))) {
+    await page.locator('.file-actions-menu > summary').click();
+  }
+  await expect(menu).toHaveAttribute('open', '');
+}
+
+async function goToDocumentStart(page: Page) {
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
+}
+
+async function readEditorSource(page: Page) {
+  return page.locator('.cm-content').evaluate((content) => Array.from(content.querySelectorAll('.cm-line'))
+    .map((line) => line.textContent ?? '')
+    .join('\n'));
+}
+
 async function hasIndexedDbDocument(page: Page, documentId: string, contentFragment: string) {
   return page.evaluate(async ({ documentId: expectedId, contentFragment: expectedContent }) => {
     return new Promise<boolean>((resolve) => {
@@ -259,6 +277,7 @@ test('creates a local file and restores it after reload', async ({ page }) => {
   await openPlayground(page);
 
   const sourcePicker = page.getByRole('combobox', { name: 'Choose source file' });
+  await openFileActions(page);
   await page.getByRole('button', { name: 'New', exact: true }).click();
   await expect(sourcePicker).toHaveValue(/^local:/);
   await waitForReady(page);
@@ -286,10 +305,12 @@ test('creates a local file and restores it after reload', async ({ page }) => {
     expect(dialog.type()).toBe('prompt');
     await dialog.accept('Renamed diagnostic');
   });
+  await openFileActions(page);
   await page.getByRole('button', { name: 'Rename', exact: true }).click();
   await expect(page.locator('select[aria-label="Choose source file"] option', { hasText: 'Renamed diagnostic' }))
     .toHaveCount(1);
 
+  await openFileActions(page);
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete file', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Choose source file' })).toHaveValue('example:architectural_plan');
@@ -334,6 +355,7 @@ test('imports a YAML file into My Files', async ({ page }) => {
   await expect(page.locator('select[aria-label="Choose source file"] option', { hasText: 'imported-plan' }))
     .toHaveCount(1);
 
+  await openFileActions(page);
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download', exact: true }).click();
   const download = await downloadPromise;
@@ -354,6 +376,7 @@ test('keeps a new file in memory when workspace storage fails', async ({ page })
   });
   await openPlaygroundWithoutRequiringReady(page);
 
+  await openFileActions(page);
   await page.getByRole('button', { name: 'New', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Choose source file' })).toHaveValue(/^local:/);
   await expect(page.locator('.action-feedback')).toContainText('could not be saved locally');
@@ -381,6 +404,7 @@ test('keeps the editor available when an IndexedDB transaction aborts', async ({
   });
   await openPlaygroundWithoutRequiringReady(page);
 
+  await openFileActions(page);
   await page.getByRole('button', { name: 'New', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Choose source file' })).toHaveValue(/^local:/);
   await expect(page.locator('.action-feedback')).toContainText('could not be saved locally');
@@ -495,6 +519,7 @@ test('restores a workspace backup and downloads a new backup', async ({ page }) 
   await expect(page.getByRole('textbox', { name: 'RelGeo DSL source editor' }))
     .toContainText('Backup restore proof');
 
+  await openFileActions(page);
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Backup', exact: true }).click();
   const download = await downloadPromise;
@@ -520,6 +545,7 @@ test('treats a shared hash draft as transient until it is saved locally', async 
   await expect(page.getByRole('combobox', { name: 'Choose source file' })).toHaveValue('shared:hash');
   await expect(page.locator('select[aria-label="Choose source file"] option', { hasText: 'Shared draft' }))
     .toHaveCount(1);
+  await openFileActions(page);
   await page.getByRole('button', { name: 'Save as', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Choose source file' })).toHaveValue(/^local:/);
   await expect(page.getByRole('textbox', { name: 'RelGeo DSL source editor' }))
@@ -532,12 +558,19 @@ test('keeps file actions keyboard reachable and traps delete confirmation focus'
   const picker = page.getByRole('combobox', { name: 'Choose source file' });
   const actionNames = ['New', 'Import', 'Save as', 'Download', 'Backup', 'Restore'];
   await picker.focus();
+  await page.keyboard.press('Tab');
+  const menu = page.locator('.file-actions-menu');
+  const summary = page.locator('.file-actions-menu > summary');
+  await expect(summary).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveAttribute('open', '');
   for (const name of actionNames) {
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
   }
 
   await page.getByRole('button', { name: 'New', exact: true }).click();
+  await openFileActions(page);
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
@@ -553,17 +586,18 @@ test('supports two-space editor indentation for single and multiple selections',
   const editor = page.getByRole('textbox', { name: 'RelGeo DSL source editor' });
   await editor.fill('first:\nsecond:\nthird:');
   await editor.focus();
-  await page.keyboard.press('Control+Home');
+  await goToDocumentStart(page);
   await page.keyboard.press('Tab');
-  await expect(editor).toHaveText('  first:\nsecond:\nthird:');
+  await expect.poll(() => readEditorSource(page)).toBe('  first:\nsecond:\nthird:');
 
-  await page.keyboard.press('Control+Home');
+  await goToDocumentStart(page);
+  await page.keyboard.press('Shift+ArrowDown');
   await page.keyboard.press('Shift+ArrowDown');
   await page.keyboard.press('Tab');
-  await expect(editor).toHaveText('    first:\n  second:\nthird:');
+  await expect.poll(() => readEditorSource(page)).toBe('    first:\n  second:\nthird:');
 
   await page.keyboard.press('Shift+Tab');
-  await expect(editor).toHaveText('  first:\nsecond:\nthird:');
+  await expect.poll(() => readEditorSource(page)).toBe('  first:\nsecond:\nthird:');
 });
 
 test('toggles word wrap without changing source and keeps the narrow editor within the viewport', async ({ page }) => {

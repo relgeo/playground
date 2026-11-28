@@ -57,8 +57,15 @@ export function FileWorkspacePicker({
     };
   }, []);
 
-  const runFileAction = (action: () => void) => {
-    if (actionsMenuRef.current) actionsMenuRef.current.open = false;
+  useEffect(() => {
+    if (!activeSource.startsWith('local:')) {
+      const menu = actionsMenuRef.current;
+      if (menu) menu.open = false;
+    }
+  }, [activeSource]);
+
+  const runFileAction = (action: () => void, keepOpen = false) => {
+    if (!keepOpen && actionsMenuRef.current) actionsMenuRef.current.open = false;
     action();
   };
 
@@ -126,7 +133,7 @@ export function FileWorkspacePicker({
               <button type="button" onClick={() => runFileAction(onRenameFile)} title="Rename the active local file">
                 Rename
               </button>
-              <button type="button" onClick={() => runFileAction(onDeleteFile)} title="Delete the active local file">
+              <button type="button" onClick={() => runFileAction(onDeleteFile, true)} title="Delete the active local file">
                 Delete
               </button>
             </>

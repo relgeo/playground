@@ -117,6 +117,9 @@ function getLeaves(doc: RelGeoDocument | null | undefined): LeafParam[] {
       maxVal = pObj.max;
       stepVal = pObj.step;
       typeVal = pObj.type;
+      const customLabel = typeof pObj.label === 'string' ? pObj.label : undefined;
+      extractLeaves(key, val, minVal, maxVal, stepVal, typeVal, key, leaves, customLabel);
+      return;
     }
 
     extractLeaves(key, val, minVal, maxVal, stepVal, typeVal, key, leaves);
