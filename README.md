@@ -17,7 +17,9 @@ a submodule update. The workspace integration gate then builds the Playground
 and documentation site from the same candidate graph; once the update is
 accepted, the Pages workflow deploys the refreshed site. The site follows the
 accepted workspace baseline instead of pinning an independently chosen
-Playground commit.
+Playground commit. Replaying a notification for the already accepted revision
+is a no-op, and older successful CI runs are rejected so they cannot move the
+embedded Playground backwards.
 
 ## Quick Start
 
