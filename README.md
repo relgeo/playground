@@ -8,6 +8,17 @@ The Playground package metadata version is currently `0.4.0`, while the document
 
 For package-owned docs that should grow closer to this package over time, see `docs/README.md`.
 
+## Deployment to the documentation site
+
+The documentation site embeds the Playground built from the revision accepted
+by the RelGeo workspace. After a change reaches this repository's `main` branch
+and Playground CI succeeds, workspace automation proposes that exact commit as
+a submodule update. The workspace integration gate then builds the Playground
+and documentation site from the same candidate graph; once the update is
+accepted, the Pages workflow deploys the refreshed site. The site follows the
+accepted workspace baseline instead of pinning an independently chosen
+Playground commit.
+
 ## Quick Start
 
 The Playground is a private workspace application. Run it locally from the repository root:
