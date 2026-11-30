@@ -228,7 +228,7 @@ export function Editor({
           <button
             type="button"
             className={`editor-wrap-toggle icon-button${wordWrap ? ' is-active' : ''}`}
-            aria-label="Wrap lines"
+            aria-label="Toggle word wrap"
             aria-pressed={wordWrap}
             title={wordWrap ? 'Disable word wrap' : 'Enable word wrap'}
             onClick={onToggleWordWrap}
