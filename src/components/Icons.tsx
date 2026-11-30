@@ -122,6 +122,12 @@ export const ICONS = {
       <path d="M4 7V4h16v3M9 20h6M12 4v16" />
     </svg>
   ),
+  WrapLines: (
+    <svg stroke="currentColor" fill="none" strokeWidth="2" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round" height="1.1em" width="1.1em" xmlns="http://www.w3.org/2000/svg">
+      <path d="M4 5h16M4 9h16M4 13h10a3 3 0 0 1 0 6h-4" />
+      <polyline points="13 16 10 19 13 22" />
+    </svg>
+  ),
   Indices: (
     <svg stroke="currentColor" fill="none" strokeWidth="2" viewBox="0 0 24 24" height="1.1em" width="1.1em" xmlns="http://www.w3.org/2000/svg">
       <circle cx="12" cy="12" r="10" />

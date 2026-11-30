@@ -15,6 +15,7 @@ import type {
 } from '@relgeo/language-service';
 import { EditorView, hoverTooltip, keymap } from '@codemirror/view';
 import React from 'react';
+import { ICONS } from './Icons';
 import { getEditorEscapeAction, getEditorIndentationChanges } from '../editor-keyboard';
 
 const langService = new RelGeoLanguageService();
@@ -226,13 +227,13 @@ export function Editor({
         <div className="panel-head-actions editor-panel-actions">
           <button
             type="button"
-            className={`editor-wrap-toggle${wordWrap ? ' is-active' : ''}`}
-            aria-label="Toggle word wrap"
+            className={`editor-wrap-toggle icon-button${wordWrap ? ' is-active' : ''}`}
+            aria-label="Wrap lines"
             aria-pressed={wordWrap}
             title={wordWrap ? 'Disable word wrap' : 'Enable word wrap'}
             onClick={onToggleWordWrap}
           >
-            Wrap lines
+            {ICONS.WrapLines}
           </button>
         </div>
       </div>
