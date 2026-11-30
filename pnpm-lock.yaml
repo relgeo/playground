@@ -480,7 +480,7 @@ packages:
   '@relgeo/language-service@0.5.2':
     resolution: {integrity: sha512-VsqtYY4BaWvMHW/4ZCo7Zl63bfwZ2GrdRy0wqDQ4Lud8YVth2Jpw+sX/KkRrMrAJDGnyPLdo3eRDRA2dUdR+bQ==}
     peerDependencies:
-      '@relgeo/core': ^0.5.0
+      '@relgeo/core': 0.5.3
 
   '@relgeo/renderer-svg@0.5.1':
     resolution: {integrity: sha512-mr76JDRD8wwLY4oVXdnunGPo0G/e0BdUtN2WUshDSRHE09ZhyubiCbVjanmMZf9DKqeCf6IhXvdxZNC3XnXcYw==}
