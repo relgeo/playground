@@ -14,7 +14,9 @@ import {
   computePreviewScreenScale,
   computeFitZoomPercent,
   formatPreviewFrameCssLength,
+  getPreviewFrameCssSize,
   getPreviewFrameSize,
+  getPreviewPresentationGeometry,
 } from '../preview-geometry';
 import { computePinchPan, computePinchZoom, getPointerCenter, getPointerDistance, type PointerPosition } from '../preview-gestures';
 
@@ -467,35 +469,9 @@ export function Preview({
     const rData = resolvedData;
     if (!rData || !rData.bbox || !rData.objects) return null;
 
-    const padding = rData.padding ?? 20;
-    const { x: minX, y: minY, width, height } = rData.bbox || { x: 0, y: 0, width: 100, height: 100 };
-
-    let dx = 0;
-    let dy = 0;
-    const origin = rData.origin || "top-left";
-
-    if (origin === "bottom-left") {
-      dy = -(minY + height);
-    } else if (origin === "center") {
-      dx = -(minX + width / 2);
-      dy = -(minY + height / 2);
-    }
-
-    const adjustedMinX = minX + dx;
-    const adjustedMinY = minY + dy;
-    const viewBox = `${adjustedMinX - padding} ${adjustedMinY - padding} ${width + padding * 2} ${height + padding * 2}`;
-
-    let orientationAttr = "";
-    if (rData.orientation === "y-up") {
-      orientationAttr = "scale(1, -1)";
-    }
-
-    const sceneTransform = [
-      dx || dy ? `translate(${dx}, ${dy})` : "",
-      orientationAttr
-    ].filter(Boolean).join(" ");
-
     if (isPrintMode) return null;
+
+    const presentation = getPreviewPresentationGeometry(rData);
 
     const logicalFrame = getPreviewFrameSize(rData, selectedSheetId, 'logical');
     const physicalFrame = getPreviewFrameSize(rData, selectedSheetId, 'physical');
@@ -852,17 +828,20 @@ export function Preview({
     }
 
     return (
-      <svg className="canvas-overlay" viewBox={viewBox}>
-        {renderObjects(rData.objects, sceneTransform)}
+      <svg className="canvas-overlay" viewBox={presentation.viewBox}>
+        {renderObjects(rData.objects, presentation.transform)}
       </svg>
     );
   };
 
-    const logicalPreviewFrame = resolvedData && !selectedSheetId && resolvedData.autoSize !== false && resolvedData.bbox
+    const logicalPreviewFrame = resolvedData && !selectedSheetId && resolvedData.bbox
       ? getPreviewFrameSize(resolvedData, selectedSheetId, 'logical')
       : null;
-    const physicalPreviewFrame = resolvedData && !selectedSheetId && resolvedData.autoSize !== false && resolvedData.bbox
+    const physicalPreviewFrame = resolvedData && !selectedSheetId && resolvedData.bbox
       ? getPreviewFrameSize(resolvedData, selectedSheetId, 'physical')
+      : null;
+    const cssPreviewFrame = resolvedData && !selectedSheetId && resolvedData.bbox
+      ? getPreviewFrameCssSize(resolvedData, selectedSheetId)
       : null;
     const modelPreviewDisplayFrame = !isPrintMode && logicalPreviewFrame && physicalPreviewFrame
       ? {
@@ -872,13 +851,13 @@ export function Preview({
       : null;
     const fluidWidth: string | number = !isPrintMode
       ? (modelPreviewDisplayFrame ? `${modelPreviewDisplayFrame.width}px` : 'auto')
-      : (resolvedData && !selectedSheetId && resolvedData.autoSize !== false && resolvedData.bbox
-        ? formatPreviewFrameCssLength(resolvedData, resolvedData.bbox.width + (resolvedData.padding ?? 20) * 2)
+      : (resolvedData && cssPreviewFrame
+        ? formatPreviewFrameCssLength(resolvedData, cssPreviewFrame.width)
         : 'auto');
     const fluidHeight: string | number = !isPrintMode
       ? (modelPreviewDisplayFrame ? `${modelPreviewDisplayFrame.height}px` : 'auto')
-      : (resolvedData && !selectedSheetId && resolvedData.autoSize !== false && resolvedData.bbox
-        ? formatPreviewFrameCssLength(resolvedData, resolvedData.bbox.height + (resolvedData.padding ?? 20) * 2)
+      : (resolvedData && cssPreviewFrame
+        ? formatPreviewFrameCssLength(resolvedData, cssPreviewFrame.height)
         : 'auto');
     const modelPreviewSurfaceCss = !isPrintMode
       ? `

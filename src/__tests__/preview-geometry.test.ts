@@ -4,6 +4,7 @@ import {
   computeFitZoomPercent,
   computePreviewScreenScale,
   getPreviewFrameSize,
+  getPreviewPresentationGeometry,
 } from '../preview-geometry';
 
 describe('preview geometry', () => {
@@ -30,6 +31,39 @@ describe('preview geometry', () => {
     expect(mmFrame?.height).toBeCloseTo(52.9133858274, 8);
     expect(mFrame?.width).toBeCloseTo(52913.3858274, 4);
     expect(mFrame?.height).toBeCloseTo(52913.3858274, 4);
+  });
+
+  it('uses post-scale presentation bounds and fixed frame dimensions', () => {
+    const scene: ResolvedScene = {
+      ...createScene('px'),
+      scale: '1:4',
+      scaleFactor: 0.25,
+      presentationBbox: { x: 0, y: 0, width: 2.5, height: 1.25 },
+      width: 40,
+      height: 30,
+      widthExplicit: true,
+      heightExplicit: true,
+    };
+
+    expect(getPreviewFrameSize(scene, null, 'logical')).toEqual({ width: 40, height: 30 });
+  });
+
+  it('projects the interactive overlay into the same scaled frame as export', () => {
+    const scene: ResolvedScene = {
+      ...createScene('px'),
+      scale: '1:4',
+      scaleFactor: 0.25,
+      width: 40,
+      height: 30,
+      widthExplicit: true,
+      heightExplicit: true,
+      alignment: 'topLeft',
+    };
+
+    expect(getPreviewPresentationGeometry(scene)).toEqual({
+      viewBox: '0 0 40 30',
+      transform: expect.stringContaining('scale(0.25)'),
+    });
   });
 
   it('computes different fit zoom for mm and m scenes when using physical geometry semantics', () => {
