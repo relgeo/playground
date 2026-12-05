@@ -959,6 +959,7 @@ export function Preview({
                 <span>{label}</span>
                 <input
                   type="number"
+                  aria-label={label}
                   min={min}
                   max={max}
                   step={step}
@@ -984,6 +985,7 @@ export function Preview({
               <span>Linework fill opacity</span>
               <input
                 type="range"
+                aria-label="Linework fill opacity"
                 min="0"
                 max="1"
                 step="0.05"
