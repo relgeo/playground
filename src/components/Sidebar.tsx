@@ -23,7 +23,6 @@ interface SidebarProps {
     parametersActions?: ReactNode;
     metaPresets: ReactNode;
     inspector: ReactNode;
-    layers: ReactNode;
   };
 }
 
@@ -148,14 +147,6 @@ export function Sidebar({
           {children.inspector}
         </SidebarPanel>
 
-        <SidebarPanel 
-          panelId="layers"
-          title="Layers" 
-          isExpanded={panelState.layers} 
-          onToggle={() => togglePanel('layers')}
-        >
-          {children.layers}
-        </SidebarPanel>
       </div>
 
       {visible && onResizeStart && (

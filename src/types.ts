@@ -13,7 +13,6 @@ export interface SidebarPanels {
   profiles: boolean;
   metaPresets: boolean;
   inspector: boolean;
-  layers: boolean;
 }
 
 export interface OverlayConfig {
