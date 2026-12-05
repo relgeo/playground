@@ -105,7 +105,7 @@ test('exposes the keyboard command surface and camera-only viewport reset', asyn
   await page.getByRole('button', { name: 'Zoom in' }).click();
   await expect(page.locator('.zoom-readout')).not.toHaveAttribute('aria-label', 'Zoom 100%');
   await page.keyboard.press('Control+Alt+0');
-  await expect(page.locator('.action-feedback')).toContainText('Viewport reset without changing the source.');
+  await expect(page.locator('.action-feedback')).toBeEmpty();
   await expect(page.locator('.zoom-readout')).toHaveAttribute('aria-label', 'Zoom 100%');
   await expect(editor).toHaveText(sourceBeforeReset ?? '');
   await expect(page.getByRole('button', { name: 'Reset viewport' })).toHaveAttribute(
@@ -239,10 +239,9 @@ test('exposes named landmarks, state semantics, and source-preview keyboard navi
   await expect(editor).toHaveAttribute('aria-multiline', 'true');
   await expect(editor).toHaveAttribute('aria-readonly', 'false');
 
-  const previewToggle = page.getByRole('button', { name: 'Switch to physical preview' });
-  await expect(previewToggle).toHaveAttribute('aria-pressed', 'false');
-  await previewToggle.click();
-  await expect(page.getByRole('button', { name: 'Switch to model preview' })).toHaveAttribute('aria-pressed', 'true');
+  const previewTarget = page.getByRole('combobox', { name: 'Preview target' });
+  await expect(previewTarget).toHaveValue('scene');
+  await expect(previewTarget.locator('option').first()).toHaveText('Scene');
 
   const inspectorToggle = page.getByRole('button', { name: 'Inspector' });
   const inspectorRegion = page.getByRole('region', { name: 'Inspector' });

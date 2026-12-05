@@ -8,6 +8,7 @@ import type {
 } from '@relgeo/renderer-svg';
 
 export const DISPLAY_PREFERENCES_STORAGE_KEY = 'relgeo_playground_display_preferences_v1';
+const DISPLAY_PREFERENCES_SCHEMA_VERSION = 2;
 
 export type PlaygroundMode = Extract<RenderMode, 'Linework' | 'ShadedView' | 'RenderedView'>;
 export type ScreenSpacePolicy = 'Static' | 'Relative';
@@ -18,9 +19,7 @@ export interface PreviewTarget {
   id: string | null;
 }
 
-export interface DisplayPreferences {
-  mode: PlaygroundMode;
-  target: PreviewTarget;
+export interface DisplayModePreferences {
   screenSpacePolicy: ScreenSpacePolicy;
   geometryStrokeWidth: number;
   helperStrokeWidth: number;
@@ -31,6 +30,18 @@ export interface DisplayPreferences {
   lineworkColor: string;
   lineworkFillOpacity: number;
   documentRoles: Record<string, boolean>;
+  showDimensions: boolean;
+  showAnnotations: boolean;
+  showSegments: boolean;
+  showGrid: boolean;
+  exportStyle: {
+    stroke?: string;
+    fill?: string;
+    opacity?: number;
+    strokeWidth?: number;
+    dash?: string;
+    fontSize?: number;
+  };
   overlays: {
     enabled: boolean;
     anchors: boolean;
@@ -40,25 +51,57 @@ export interface DisplayPreferences {
   };
 }
 
-export const DEFAULT_DISPLAY_PREFERENCES: DisplayPreferences = {
-  mode: 'RenderedView',
-  target: { kind: 'scene', id: null },
+export const DISPLAY_MODES: PlaygroundMode[] = ['Linework', 'ShadedView', 'RenderedView'];
+
+export const DEFAULT_MODE_DISPLAY_PREFERENCES: DisplayModePreferences = {
   screenSpacePolicy: 'Static',
   geometryStrokeWidth: 2,
   helperStrokeWidth: 1,
-  pointSize: 4,
+  // UI value is the marker diameter; renderer screenSpace.pointSize is a radius.
+  pointSize: 8,
   arrowheadSize: 8,
   markerSize: 5,
   nonObjectTextSize: 12,
   lineworkColor: '#1f2937',
   lineworkFillOpacity: 0.5,
-  documentRoles: {},
+  documentRoles: { construction: false, point: false },
+  showDimensions: true,
+  showAnnotations: true,
+  showSegments: false,
+  showGrid: true,
+  exportStyle: {},
   overlays: {
     enabled: false,
     anchors: false,
     labels: false,
     bounds: false,
     diagnostics: false,
+  },
+};
+
+export interface DisplayPreferences extends DisplayModePreferences {
+  mode: PlaygroundMode;
+  target: PreviewTarget;
+  modes: Record<PlaygroundMode, DisplayModePreferences>;
+}
+
+function copyDefaultModePreferences(): DisplayModePreferences {
+  return {
+    ...DEFAULT_MODE_DISPLAY_PREFERENCES,
+    documentRoles: { ...DEFAULT_MODE_DISPLAY_PREFERENCES.documentRoles },
+    exportStyle: { ...DEFAULT_MODE_DISPLAY_PREFERENCES.exportStyle },
+    overlays: { ...DEFAULT_MODE_DISPLAY_PREFERENCES.overlays },
+  };
+}
+
+export const DEFAULT_DISPLAY_PREFERENCES: DisplayPreferences = {
+  ...copyDefaultModePreferences(),
+  mode: 'RenderedView',
+  target: { kind: 'scene', id: null },
+  modes: {
+    Linework: copyDefaultModePreferences(),
+    ShadedView: copyDefaultModePreferences(),
+    RenderedView: copyDefaultModePreferences(),
   },
 };
 
@@ -75,44 +118,57 @@ function opacity(value: unknown, fallback: number): number {
 }
 
 function normalizeTarget(value: unknown): PreviewTarget {
-  if (!isRecord(value)) return DEFAULT_DISPLAY_PREFERENCES.target;
+  if (!isRecord(value)) return { ...DEFAULT_DISPLAY_PREFERENCES.target };
   const kind = value.kind;
-  if (kind !== 'scene' && kind !== 'view' && kind !== 'sheet') return DEFAULT_DISPLAY_PREFERENCES.target;
+  if (kind !== 'scene' && kind !== 'view' && kind !== 'sheet') return { ...DEFAULT_DISPLAY_PREFERENCES.target };
   return { kind, id: typeof value.id === 'string' && value.id.length > 0 ? value.id : null };
 }
 
-function normalizeRoles(value: unknown): Record<string, boolean> {
-  if (!isRecord(value)) return {};
-  return Object.fromEntries(
-    Object.entries(value).filter((entry): entry is [string, boolean] => (
-      typeof entry[0] === 'string' && typeof entry[1] === 'boolean'
-    )),
-  );
+function normalizeRoles(value: unknown, fallback: Record<string, boolean>): Record<string, boolean> {
+  if (!isRecord(value)) return { ...fallback };
+  return {
+    ...fallback,
+    ...Object.fromEntries(
+      Object.entries(value).filter((entry): entry is [string, boolean] => (
+        typeof entry[0] === 'string' && typeof entry[1] === 'boolean'
+      )),
+    ),
+  };
 }
 
-export function normalizeDisplayPreferences(value: unknown): DisplayPreferences {
-  if (!isRecord(value)) return DEFAULT_DISPLAY_PREFERENCES;
-  const overlays = isRecord(value.overlays) ? value.overlays : {};
-  const policy = value.screenSpacePolicy === 'Relative' ? 'Relative' : 'Static';
-  const mode = value.mode === 'Linework' || value.mode === 'ShadedView' || value.mode === 'RenderedView'
-    ? value.mode
-    : DEFAULT_DISPLAY_PREFERENCES.mode;
+function normalizeExportStyle(value: unknown): DisplayModePreferences['exportStyle'] {
+  if (!isRecord(value)) return {};
+  const style: DisplayModePreferences['exportStyle'] = {};
+  if (typeof value.stroke === 'string' && value.stroke.trim()) style.stroke = value.stroke.trim();
+  if (typeof value.fill === 'string' && value.fill.trim()) style.fill = value.fill.trim();
+  if (typeof value.opacity === 'number' && Number.isFinite(value.opacity) && value.opacity >= 0 && value.opacity <= 1) style.opacity = value.opacity;
+  if (typeof value.strokeWidth === 'number' && Number.isFinite(value.strokeWidth) && value.strokeWidth > 0) style.strokeWidth = value.strokeWidth;
+  if (typeof value.dash === 'string') style.dash = value.dash;
+  if (typeof value.fontSize === 'number' && Number.isFinite(value.fontSize) && value.fontSize > 0) style.fontSize = value.fontSize;
+  return style;
+}
 
+function normalizeModePreferences(value: unknown): DisplayModePreferences {
+  const record = isRecord(value) ? value : {};
+  const overlays = isRecord(record.overlays) ? record.overlays : {};
   return {
-    mode,
-    target: normalizeTarget(value.target),
-    screenSpacePolicy: policy,
-    geometryStrokeWidth: positiveNumber(value.geometryStrokeWidth, DEFAULT_DISPLAY_PREFERENCES.geometryStrokeWidth),
-    helperStrokeWidth: positiveNumber(value.helperStrokeWidth, DEFAULT_DISPLAY_PREFERENCES.helperStrokeWidth),
-    pointSize: positiveNumber(value.pointSize, DEFAULT_DISPLAY_PREFERENCES.pointSize),
-    arrowheadSize: positiveNumber(value.arrowheadSize, DEFAULT_DISPLAY_PREFERENCES.arrowheadSize),
-    markerSize: positiveNumber(value.markerSize, DEFAULT_DISPLAY_PREFERENCES.markerSize),
-    nonObjectTextSize: positiveNumber(value.nonObjectTextSize, DEFAULT_DISPLAY_PREFERENCES.nonObjectTextSize),
-    lineworkColor: typeof value.lineworkColor === 'string' && value.lineworkColor.length > 0
-      ? value.lineworkColor
-      : DEFAULT_DISPLAY_PREFERENCES.lineworkColor,
-    lineworkFillOpacity: opacity(value.lineworkFillOpacity, DEFAULT_DISPLAY_PREFERENCES.lineworkFillOpacity),
-    documentRoles: normalizeRoles(value.documentRoles),
+    screenSpacePolicy: record.screenSpacePolicy === 'Relative' ? 'Relative' : 'Static',
+    geometryStrokeWidth: positiveNumber(record.geometryStrokeWidth, DEFAULT_MODE_DISPLAY_PREFERENCES.geometryStrokeWidth),
+    helperStrokeWidth: positiveNumber(record.helperStrokeWidth, DEFAULT_MODE_DISPLAY_PREFERENCES.helperStrokeWidth),
+    pointSize: positiveNumber(record.pointSize, DEFAULT_MODE_DISPLAY_PREFERENCES.pointSize),
+    arrowheadSize: positiveNumber(record.arrowheadSize, DEFAULT_MODE_DISPLAY_PREFERENCES.arrowheadSize),
+    markerSize: positiveNumber(record.markerSize, DEFAULT_MODE_DISPLAY_PREFERENCES.markerSize),
+    nonObjectTextSize: positiveNumber(record.nonObjectTextSize, DEFAULT_MODE_DISPLAY_PREFERENCES.nonObjectTextSize),
+    lineworkColor: typeof record.lineworkColor === 'string' && record.lineworkColor.length > 0
+      ? record.lineworkColor
+      : DEFAULT_MODE_DISPLAY_PREFERENCES.lineworkColor,
+    lineworkFillOpacity: opacity(record.lineworkFillOpacity, DEFAULT_MODE_DISPLAY_PREFERENCES.lineworkFillOpacity),
+    documentRoles: normalizeRoles(record.documentRoles, DEFAULT_MODE_DISPLAY_PREFERENCES.documentRoles),
+    showDimensions: typeof record.showDimensions === 'boolean' ? record.showDimensions : DEFAULT_MODE_DISPLAY_PREFERENCES.showDimensions,
+    showAnnotations: typeof record.showAnnotations === 'boolean' ? record.showAnnotations : DEFAULT_MODE_DISPLAY_PREFERENCES.showAnnotations,
+    showSegments: typeof record.showSegments === 'boolean' ? record.showSegments : DEFAULT_MODE_DISPLAY_PREFERENCES.showSegments,
+    showGrid: typeof record.showGrid === 'boolean' ? record.showGrid : DEFAULT_MODE_DISPLAY_PREFERENCES.showGrid,
+    exportStyle: normalizeExportStyle(record.exportStyle),
     overlays: {
       enabled: overlays.enabled === true,
       anchors: overlays.anchors === true,
@@ -123,10 +179,60 @@ export function normalizeDisplayPreferences(value: unknown): DisplayPreferences 
   };
 }
 
+function normalizeMode(value: unknown): PlaygroundMode {
+  return value === 'Linework' || value === 'ShadedView' || value === 'RenderedView'
+    ? value
+    : DEFAULT_DISPLAY_PREFERENCES.mode;
+}
+
+export function normalizeDisplayPreferences(value: unknown): DisplayPreferences {
+  if (!isRecord(value)) return DEFAULT_DISPLAY_PREFERENCES;
+  const mode = normalizeMode(value.mode);
+  const rawModes = isRecord(value.modes) ? value.modes : {};
+  const modes = Object.fromEntries(DISPLAY_MODES.map((displayMode) => {
+    const source = rawModes[displayMode] ?? (displayMode === mode ? value : undefined);
+    return [displayMode, normalizeModePreferences(source)];
+  })) as Record<PlaygroundMode, DisplayModePreferences>;
+  const active = modes[mode];
+  return {
+    ...active,
+    mode,
+    target: normalizeTarget(value.target),
+    modes,
+  };
+}
+
 export function readDisplayPreferences(storage?: Pick<Storage, 'getItem'> | null): DisplayPreferences {
   try {
     const raw = storage?.getItem(DISPLAY_PREFERENCES_STORAGE_KEY);
-    return raw ? normalizeDisplayPreferences(JSON.parse(raw)) : DEFAULT_DISPLAY_PREFERENCES;
+    if (!raw) return DEFAULT_DISPLAY_PREFERENCES;
+    const parsed: unknown = JSON.parse(raw);
+    const preferences = normalizeDisplayPreferences(parsed);
+    if (
+      !isRecord(parsed)
+      || (typeof parsed.schemaVersion === 'number' && parsed.schemaVersion >= DISPLAY_PREFERENCES_SCHEMA_VERSION)
+    ) return preferences;
+
+    // Older saved profiles used point radius and CSS-pixel text sizes.
+    const rawModes = isRecord(parsed.modes) ? parsed.modes : {};
+    const modes = { ...preferences.modes };
+    for (const mode of DISPLAY_MODES) {
+      const source = rawModes[mode] ?? (mode === preferences.mode ? parsed : undefined);
+      if (isRecord(source)) {
+        const migrated = { ...modes[mode] };
+        if (typeof source.pointSize === 'number' && Number.isFinite(source.pointSize)) {
+          migrated.pointSize = source.pointSize * 2;
+        }
+        if (typeof source.nonObjectTextSize === 'number' && Number.isFinite(source.nonObjectTextSize)) {
+          migrated.nonObjectTextSize = source.nonObjectTextSize * (72 / 96);
+        }
+        if (isRecord(source.exportStyle) && typeof source.exportStyle.fontSize === 'number' && Number.isFinite(source.exportStyle.fontSize)) {
+          migrated.exportStyle = { ...migrated.exportStyle, fontSize: source.exportStyle.fontSize * (72 / 96) };
+        }
+        modes[mode] = migrated;
+      }
+    }
+    return { ...preferences, ...modes[preferences.mode], modes };
   } catch {
     return DEFAULT_DISPLAY_PREFERENCES;
   }
@@ -137,7 +243,10 @@ export function persistDisplayPreferences(
   storage?: Pick<Storage, 'setItem'> | null,
 ): void {
   try {
-    storage?.setItem(DISPLAY_PREFERENCES_STORAGE_KEY, JSON.stringify(preferences));
+    storage?.setItem(DISPLAY_PREFERENCES_STORAGE_KEY, JSON.stringify({
+      ...preferences,
+      schemaVersion: DISPLAY_PREFERENCES_SCHEMA_VERSION,
+    }));
   } catch {
     // Browser storage is an optional preference cache, never a render dependency.
   }
@@ -149,22 +258,25 @@ function targetConfig(target: PreviewTarget): PreviewConfig['target'] {
   return undefined;
 }
 
-function screenSpaceConfig(preferences: DisplayPreferences): ScreenSpaceConfig {
+function screenSpaceConfig(preferences: DisplayModePreferences): ScreenSpaceConfig {
   return {
     policy: preferences.screenSpacePolicy,
     strokeWidth: preferences.geometryStrokeWidth,
     helperStrokeWidth: preferences.helperStrokeWidth,
-    pointSize: preferences.pointSize,
+    pointSize: preferences.pointSize / 2,
     arrowheadSize: preferences.arrowheadSize,
     markerSize: preferences.markerSize,
-    nonObjectTextSize: preferences.nonObjectTextSize,
+    // UI text sizes use typographic points; the renderer consumes CSS pixels.
+    nonObjectTextSize: preferences.nonObjectTextSize * (96 / 72),
   };
 }
 
-function visibilityConfig(preferences: DisplayPreferences): VisibilityConfig {
+function visibilityConfig(preferences: DisplayModePreferences): VisibilityConfig {
   return {
     roles: Object.fromEntries(Object.entries(preferences.documentRoles).map(([role, visible]) => [role, visible])),
-    overlays: preferences.overlays,
+    // The Playground owns interactive overlays in its browser SVG layer. Turn
+    // off renderer overlays so anchors/labels are not drawn twice.
+    overlays: { enabled: false, anchors: false, labels: false, bounds: false, diagnostics: false },
   };
 }
 
@@ -182,7 +294,6 @@ export function toPreviewConfig(preferences: DisplayPreferences): PreviewConfig 
 }
 
 export interface ExportMappingOptions {
-  copyPreviewVisibility?: boolean;
   metadata?: ExportConfig['metadata'];
 }
 
@@ -190,16 +301,27 @@ export function toExportConfig(
   preferences: DisplayPreferences,
   options: ExportMappingOptions = {},
 ): ExportConfig {
-  const config: ExportConfig = {
+  const renderedMode = preferences.modes.RenderedView;
+  const roles = { ...renderedMode.documentRoles };
+  if (!renderedMode.showDimensions) roles.dimension = false;
+  if (!renderedMode.showAnnotations) roles.annotation = false;
+  const exportStyle = Object.keys(renderedMode.exportStyle).length
+    ? {
+      ...renderedMode.exportStyle,
+      ...(renderedMode.exportStyle.fontSize !== undefined
+        ? { fontSize: renderedMode.exportStyle.fontSize * (96 / 72) }
+        : {}),
+    }
+    : undefined;
+  return {
     format: 'svg',
     target: targetConfig(preferences.target),
-    visibility: options.copyPreviewVisibility
-      ? { roles: { ...preferences.documentRoles } }
-      : { roles: {} },
+    visibility: {
+      roles,
+    },
+    style: exportStyle,
     metadata: options.metadata,
   };
-
-  return config;
 }
 
 export function toPreviewRenderRequest(preferences: DisplayPreferences): RenderRequest {

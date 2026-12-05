@@ -1,8 +1,7 @@
-import { useCallback, useRef, useEffect, useState, type PointerEventHandler, type WheelEventHandler } from 'react';
+import { useCallback, useRef, useEffect, useLayoutEffect, useState, type PointerEventHandler, type WheelEventHandler } from 'react';
 import { applyTransformPipeline, getObjectBoundingBox, calculateBoundingBox } from '@relgeo/core';
 import type { ConstraintViolation, RelGeoError, ResolvedScene, ResolvedObject, ResolvedPath, ResolvedPolygon, ResolvedDimension, ResolvedAnnotation, ResolvedTransform } from '@relgeo/core';
 import type { DragState, OverlayConfig, PreviewLineMode } from '../types';
-import type { DisplayPreferences, PlaygroundMode, PreviewTarget } from '../display-policy';
 import { ICONS } from './Icons';
 import {
   getPreviewStageHint,
@@ -65,14 +64,10 @@ interface PreviewProps {
   hiddenRoles?: Set<string>;
   fitAllTrigger: number;
   selectedSheetId: string | null;
-  visualMode: PlaygroundMode;
-  setVisualMode: (mode: PlaygroundMode) => void;
-  previewTarget: PreviewTarget;
-  onPreviewTargetChange: (target: PreviewTarget) => void;
-  availableSheetIds: string[];
-  availableViewIds: string[];
-  displayPreferences: DisplayPreferences;
-  onDisplayPreferencesChange: (patch: Partial<DisplayPreferences>) => void;
+  showGrid?: boolean;
+  markerSize?: number;
+  pointSize?: number;
+  nonObjectTextSize?: number;
   selectedObjectId?: string | null;
   relatedObjectIds?: string[];
   onSelectObject?: (objectId: string | null) => void;
@@ -116,14 +111,10 @@ export function Preview({
   hiddenRoles,
   fitAllTrigger,
   selectedSheetId,
-  visualMode,
-  setVisualMode,
-  previewTarget,
-  onPreviewTargetChange,
-  availableSheetIds,
-  availableViewIds,
-  displayPreferences,
-  onDisplayPreferencesChange,
+  showGrid = true,
+  markerSize = 5,
+  pointSize = 8,
+  nonObjectTextSize = 12,
   selectedObjectId = null,
   relatedObjectIds = [],
   onSelectObject,
@@ -299,6 +290,80 @@ export function Preview({
       node.style.vectorEffect = 'non-scaling-stroke';
     }
   }, [geometryStrokeWidth, helperStrokeWidth, isPrintMode, previewLineMode, resolvedData, selectedSheetId, svgContent, zoom]);
+
+  useLayoutEffect(() => {
+    if (isPrintMode || !stageRef.current || !svgContent) return;
+
+    const stage = stageRef.current;
+    let frame = 0;
+    const syncPointScreenSize = () => {
+      frame = 0;
+      const screenSpaceElements = Array.from(stage.querySelectorAll<SVGGraphicsElement>(
+        '.svg-inner-wrapper [data-role="point"], .svg-inner-wrapper [data-screen-space-size]',
+      ));
+
+      for (const screenSpaceElement of screenSpaceElements) {
+        let wrapper = screenSpaceElement.parentElement as SVGGElement | null;
+        if (!wrapper?.hasAttribute('data-point-screen-space-wrapper')) {
+          const parent = screenSpaceElement.parentNode;
+          if (!parent) continue;
+          wrapper = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          wrapper.setAttribute('data-point-screen-space-wrapper', 'true');
+          parent.insertBefore(wrapper, screenSpaceElement);
+          wrapper.appendChild(screenSpaceElement);
+        }
+
+        // Clear the prior compensation before measuring the element's actual
+        // transform from the scene/view and current viewport zoom.
+        wrapper.removeAttribute('transform');
+        const matrix = screenSpaceElement.getScreenCTM();
+        if (!matrix) continue;
+        let bounds: DOMRect;
+        try {
+          bounds = screenSpaceElement.getBBox();
+        } catch {
+          continue;
+        }
+        const screenBounds = screenSpaceElement.getBoundingClientRect();
+        const isAuthoredPoint = screenSpaceElement.getAttribute('data-role') === 'point';
+        const currentPointSize = Math.max(screenBounds.width, screenBounds.height);
+        const pointCompensation = isAuthoredPoint && currentPointSize > 0
+          ? pointSize / currentPointSize
+          : null;
+        const matrixScale = Math.hypot(matrix.a, matrix.b);
+        // getScreenCTM() omits CSS transforms applied by the HTML camera
+        // wrapper in some browsers. Compare the SVG-local geometry to its
+        // actual viewport bounds so that camera zoom is included as well.
+        const boundsScale = Math.max(
+          bounds.width > 0 ? screenBounds.width / bounds.width : 0,
+          bounds.height > 0 ? screenBounds.height / bounds.height : 0,
+        );
+        const screenScale = Math.max(matrixScale, boundsScale);
+        if (!Number.isFinite(screenScale) || screenScale <= 0) continue;
+        const compensationScale = pointCompensation ?? (1 / screenScale);
+        const centerX = bounds.x + bounds.width / 2;
+        const centerY = bounds.y + bounds.height / 2;
+        wrapper.setAttribute(
+          'transform',
+          `translate(${centerX} ${centerY}) scale(${compensationScale}) translate(${-centerX} ${-centerY})`,
+        );
+      }
+    };
+    const scheduleSync = () => {
+      if (!frame) frame = window.requestAnimationFrame(syncPointScreenSize);
+    };
+
+    syncPointScreenSize();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleSync);
+    observer?.observe(stage);
+    const svg = stage.querySelector('.svg-inner-wrapper > svg');
+    if (svg) observer?.observe(svg);
+
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [isPrintMode, pointSize, selectedSheetId, svgContent, zoom]);
 
   useEffect(() => {
     if (!selectedObjectId || !stageRef.current || !svgContent) return;
@@ -500,6 +565,7 @@ export function Preview({
     // Overlay primitives are authored in "screen-ish" units and then converted back
     // into scene units so they remain visually stable on screen.
     const s = screenScale.sceneUnitsPerPx;
+    const auxiliaryTextSizePx = nonObjectTextSize * (96 / 72);
 
     const parentMap = new Map<string, string>();
     if (rData.objects) {
@@ -587,7 +653,7 @@ export function Preview({
                             <text
                               x={0}
                               y={1.2}
-                              fontSize="3"
+                              fontSize={auxiliaryTextSizePx}
                               fontFamily="var(--font-mono)"
                               fill="white"
                               fontWeight="bold"
@@ -647,9 +713,9 @@ export function Preview({
                           transform={`translate(${x}, ${y}) scale(${s})`}
                         >
                           {/* Crosshairs & Center target */}
-                          <line x1={-2.5} y1={0} x2={2.5} y2={0} stroke="var(--brand)" strokeWidth="0.5" />
-                          <line x1={0} y1={-2.5} x2={0} y2={2.5} stroke="var(--brand)" strokeWidth="0.5" />
-                          <circle cx={0} cy={0} r="1" fill="white" stroke="var(--brand)" strokeWidth="0.4" />
+                          <line x1={-markerSize * 0.5} y1={0} x2={markerSize * 0.5} y2={0} stroke="var(--brand)" strokeWidth={0.5} />
+                          <line x1={0} y1={-markerSize * 0.5} x2={0} y2={markerSize * 0.5} stroke="var(--brand)" strokeWidth={0.5} />
+                          <circle cx={0} cy={0} r={markerSize * 0.2} fill="white" stroke="var(--brand)" strokeWidth={0.4} />
                         </g>
                       );
                     })}
@@ -680,7 +746,7 @@ export function Preview({
                     <text
                       x={0}
                       y={-0.3}
-                      fontSize="2.2"
+                      fontSize={auxiliaryTextSizePx}
                       fontFamily="var(--font-mono)"
                       fill="white"
                       fontWeight="600"
@@ -729,7 +795,7 @@ export function Preview({
                               <text
                                 x={0} y={textDY / s}
                                 textAnchor="middle"
-                                fontSize="3"
+                                fontSize={auxiliaryTextSizePx}
                                 fontFamily="var(--font-mono)"
                                 fontWeight="600"
                                 fill="var(--brand)"
@@ -771,7 +837,7 @@ export function Preview({
                             {dim.kind === 'diameter' && <circle cx={cx - r * ux} cy={cy - r * uy} r={0.8 * s} />}
                             <path d={`M ${px} ${py} L ${textX} ${textY} L ${elbowX} ${textY}`} fill="none" strokeWidth={0.5 * s} />
                             <g transform={`translate(${elbowX + 2*s}, ${textY})${rData.orientation === 'y-up' ? ' scale(1, -1)' : ''} scale(${s})`}>
-                              <text x={0} y={0} textAnchor="start" alignmentBaseline="middle" fontSize="3" fontFamily="var(--font-mono)" fontWeight="600" fill="var(--brand)" stroke="var(--panel-strong)" strokeWidth="0.8" paintOrder="stroke">{dim.text}</text>
+                              <text x={0} y={0} textAnchor="start" alignmentBaseline="middle" fontSize={auxiliaryTextSizePx} fontFamily="var(--font-mono)" fontWeight="600" fill="var(--brand)" stroke="var(--panel-strong)" strokeWidth="0.8" paintOrder="stroke">{dim.text}</text>
                             </g>
                           </g>
                         );
@@ -800,7 +866,7 @@ export function Preview({
                               y={0}
                               textAnchor={to.x > from.x ? "start" : "end"}
                               alignmentBaseline="middle"
-                              fontSize="3"
+                              fontSize={auxiliaryTextSizePx}
                               fontFamily="var(--font-sans)"
                               fontWeight="600"
                               fill="var(--accent)"
@@ -823,8 +889,8 @@ export function Preview({
         {hoveredAnchor && (
           <g className="overlay-passive" transform={`translate(${hoveredAnchor.x}, ${hoveredAnchor.y})${rData.orientation === 'y-up' ? ' scale(1, -1)' : ''} scale(${s})`}>
             <rect x={4} y={-8} width={55} height={10} rx="1.5" fill="rgba(15, 23, 42, 0.95)" stroke="var(--brand)" strokeWidth="0.4" />
-            <text x={6} y={-4.5} fontSize="2.5" fontFamily="var(--font-mono)" fill="var(--brand-soft)" fontWeight="bold">{hoveredAnchor.objectId}.{hoveredAnchor.name}</text>
-            <text x={6} y={-1} fontSize="2.2" fontFamily="var(--font-mono)" fill="white" opacity="0.9">({hoveredAnchor.x.toFixed(1)}, {hoveredAnchor.y.toFixed(1)})</text>
+            <text x={6} y={-4.5} fontSize={auxiliaryTextSizePx} fontFamily="var(--font-mono)" fill="var(--brand-soft)" fontWeight="bold">{hoveredAnchor.objectId}.{hoveredAnchor.name}</text>
+            <text x={6} y={-1} fontSize={auxiliaryTextSizePx * 0.75} fontFamily="var(--font-mono)" fill="white" opacity="0.9">({hoveredAnchor.x.toFixed(1)}, {hoveredAnchor.y.toFixed(1)})</text>
           </g>
         )}
       </g>
@@ -905,96 +971,6 @@ export function Preview({
             {previewHint}
           </span>
         </div>
-        <div className="preview-toolset" role="group" aria-label="Preview target and visual mode">
-          <label className="preview-select-control">
-            <span>Target</span>
-            <select
-              aria-label="Preview target"
-              value={previewTarget.kind === 'scene' ? 'scene' : `${previewTarget.kind}:${previewTarget.id ?? ''}`}
-              onChange={(event) => {
-                const value = event.target.value;
-                if (value === 'scene') onPreviewTargetChange({ kind: 'scene', id: null });
-                else {
-                  const [kind, ...idParts] = value.split(':');
-                  if ((kind === 'sheet' || kind === 'view') && idParts.length > 0) {
-                    onPreviewTargetChange({ kind, id: idParts.join(':') });
-                  }
-                }
-              }}
-            >
-              <option value="scene">Scene</option>
-              {availableViewIds.map((viewId) => (
-                <option key={viewId} value={`view:${viewId}`}>View: {viewId}</option>
-              ))}
-              {availableSheetIds.map((sheetId) => (
-                <option key={sheetId} value={`sheet:${sheetId}`}>Sheet: {sheetId}</option>
-              ))}
-            </select>
-          </label>
-          <label className="preview-select-control">
-            <span>Mode</span>
-            <select
-              aria-label="Visual mode"
-              value={visualMode}
-              onChange={(event) => setVisualMode(event.target.value as PlaygroundMode)}
-            >
-              <option value="Linework">Linework</option>
-              <option value="ShadedView">ShadedView</option>
-              <option value="RenderedView">RenderedView</option>
-            </select>
-          </label>
-        </div>
-        <details className="preview-display-settings">
-          <summary>Display settings</summary>
-          <div className="preview-display-settings-grid">
-            {([
-              ['geometryStrokeWidth', 'Geometry stroke', 0.5, 12, 0.5],
-              ['helperStrokeWidth', 'Helper stroke', 0.5, 12, 0.5],
-              ['pointSize', 'Point size', 1, 24, 1],
-              ['arrowheadSize', 'Arrowhead size', 1, 32, 1],
-              ['markerSize', 'Marker size', 1, 24, 1],
-              ['nonObjectTextSize', 'Auxiliary text size', 1, 32, 1],
-            ] as const).map(([key, label, min, max, step]) => (
-              <label key={key} className="preview-display-setting">
-                <span>{label}</span>
-                <input
-                  type="number"
-                  aria-label={label}
-                  min={min}
-                  max={max}
-                  step={step}
-                  value={displayPreferences[key]}
-                  onChange={(event) => {
-                    const value = Number(event.target.value);
-                    if (Number.isFinite(value) && value >= min && value <= max) {
-                      onDisplayPreferencesChange({ [key]: value });
-                    }
-                  }}
-                />
-              </label>
-            ))}
-            <label className="preview-display-setting">
-              <span>Linework color</span>
-              <input
-                type="color"
-                value={displayPreferences.lineworkColor}
-                onChange={(event) => onDisplayPreferencesChange({ lineworkColor: event.target.value })}
-              />
-            </label>
-            <label className="preview-display-setting">
-              <span>Linework fill opacity</span>
-              <input
-                type="range"
-                aria-label="Linework fill opacity"
-                min="0"
-                max="1"
-                step="0.05"
-                value={displayPreferences.lineworkFillOpacity}
-                onChange={(event) => onDisplayPreferencesChange({ lineworkFillOpacity: Number(event.target.value) })}
-              />
-            </label>
-          </div>
-        </details>
         <div className="preview-overlay-groups" role="group" aria-label="Preview overlays and line mode">
           {toolbarMode === 'model' && (
             <>
@@ -1151,7 +1127,7 @@ export function Preview({
           >
             {svgContent ? (
               <div
-                className="svg-wrapper is-fluid"
+                className={`svg-wrapper is-fluid${showGrid ? '' : ' grid-hidden'}`}
                 style={{
                   width: fluidWidth,
                   height: fluidHeight,

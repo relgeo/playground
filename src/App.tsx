@@ -52,11 +52,13 @@ import { WorkerLifecycle, type WorkerLifecycleFailure } from './worker-lifecycle
 import { getProfileOverrides } from './parameter-controls';
 import {
   DEFAULT_DISPLAY_PREFERENCES,
+  DEFAULT_MODE_DISPLAY_PREFERENCES,
   persistDisplayPreferences,
   readDisplayPreferences,
   toExportRenderRequest,
   toPreviewRenderRequest,
   type DisplayPreferences,
+  type DisplayModePreferences,
   type PlaygroundMode,
   type PreviewTarget,
 } from './display-policy';
@@ -75,9 +77,7 @@ const Sidebar = lazy(() => import('./components/Sidebar').then((module) => ({ de
 const ProfilesCard = lazy(() => import('./components/Sidebar/ProfilesCard').then((module) => ({ default: module.ProfilesCard })));
 const MetaPresetsCard = lazy(() => import('./components/Sidebar/MetaPresetsCard').then((module) => ({ default: module.MetaPresetsCard })));
 const ParametersCard = lazy(() => import('./components/Sidebar/ParametersCard').then((module) => ({ default: module.ParametersCard })));
-const LayersCard = lazy(() => import('./components/Sidebar/LayersCard').then((module) => ({ default: module.LayersCard })));
 
-const DEFAULT_HIDDEN_ROLES = new Set<string>(['construction']);
 const MIN_PREVIEW_ZOOM = 0.01;
 const MAX_PREVIEW_ZOOM = 10000;
 
@@ -202,14 +202,7 @@ function App() {
   ));
   const [wordWrap, setWordWrap] = useState(false);
   const [zoom, setZoom] = useState(100);
-  const [showDimensions, setShowDimensions] = useState(true);
-  const [showAnnotations, setShowAnnotations] = useState(true);
-  const [showAnchors, setShowAnchors] = useState(() => displayPreferences.overlays.anchors);
-  const [showLabels, setShowLabels] = useState(() => displayPreferences.overlays.labels);
-  const [showBoundingBox, setShowBoundingBox] = useState(() => displayPreferences.overlays.bounds);
-  const [showSegments, setShowSegments] = useState(false);
   const [isPrintMode, setIsPrintMode] = useState(false);
-  const [hiddenRoles, setHiddenRoles] = useState<Set<string>>(new Set(DEFAULT_HIDDEN_ROLES));
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('resolved');
   const [relationDepth, setRelationDepth] = useState(2);
@@ -221,8 +214,7 @@ function App() {
     parameters: true,
     profiles: false,
     metaPresets: false,
-    inspector: true,
-    layers: true
+    inspector: true
   });
   const [selectedProfile, setSelectedProfile] = useState<string | null>(null);
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
@@ -259,18 +251,51 @@ function App() {
   ) => {
     setDisplayPreferences((previous) => ({ ...previous, [key]: value }));
   }, []);
-  const patchDisplayPreferences = useCallback((patch: Partial<DisplayPreferences>) => {
-    setDisplayPreferences((previous) => ({ ...previous, ...patch }));
+  const updateModeSettings = useCallback((mode: PlaygroundMode, patch: Partial<DisplayModePreferences>) => {
+    setDisplayPreferences((previous) => {
+      const current = previous.modes[mode];
+      const next: DisplayModePreferences = {
+        ...current,
+        ...patch,
+        documentRoles: patch.documentRoles ? { ...current.documentRoles, ...patch.documentRoles } : current.documentRoles,
+        overlays: patch.overlays ? { ...current.overlays, ...patch.overlays } : current.overlays,
+      };
+      return {
+        ...previous,
+        ...(previous.mode === mode ? next : {}),
+        modes: { ...previous.modes, [mode]: next },
+      };
+    });
   }, []);
+  const patchDisplayPreferences = useCallback((patch: Partial<DisplayModePreferences>) => {
+    updateModeSettings(displayPreferences.mode, patch);
+  }, [displayPreferences.mode, updateModeSettings]);
 
   const previewLineMode: PreviewLineMode = displayPreferences.screenSpacePolicy === 'Relative'
     ? 'physical-relative'
     : 'static';
   const setPreviewLineMode = useCallback((mode: PreviewLineMode) => {
-    setDisplayPreference('screenSpacePolicy', mode === 'physical-relative' ? 'Relative' : 'Static');
-  }, [setDisplayPreference]);
+    patchDisplayPreferences({ screenSpacePolicy: mode === 'physical-relative' ? 'Relative' : 'Static' });
+  }, [patchDisplayPreferences]);
   const visualMode = displayPreferences.mode;
-  const setVisualMode = useCallback((mode: PlaygroundMode) => setDisplayPreference('mode', mode), [setDisplayPreference]);
+  const setVisualMode = useCallback((mode: PlaygroundMode) => {
+    setDisplayPreferences((previous) => ({
+      ...previous,
+      ...previous.modes[mode],
+      mode,
+    }));
+  }, []);
+  const showDimensions = displayPreferences.showDimensions;
+  const setShowDimensions = useCallback((visible: boolean) => patchDisplayPreferences({ showDimensions: visible }), [patchDisplayPreferences]);
+  const showAnnotations = displayPreferences.showAnnotations;
+  const setShowAnnotations = useCallback((visible: boolean) => patchDisplayPreferences({ showAnnotations: visible }), [patchDisplayPreferences]);
+  const showAnchors = displayPreferences.overlays.anchors;
+  const showLabels = displayPreferences.overlays.labels;
+  const showBoundingBox = displayPreferences.overlays.bounds;
+  const showSegments = displayPreferences.showSegments;
+  const hiddenRoles = useMemo(() => new Set(
+    Object.entries(displayPreferences.documentRoles).filter(([, visible]) => !visible).map(([role]) => role),
+  ), [displayPreferences.documentRoles]);
   const previewOverlay = useMemo(() => ({
     showAnchors,
     showBoundingBoxes: showBoundingBox,
@@ -289,21 +314,17 @@ function App() {
     showSegments: boolean;
   }) => {
     const next = updater(previewOverlay);
-    setShowAnchors(next.showAnchors);
-    setShowBoundingBox(next.showBoundingBoxes);
-    setShowLabels(next.showLabels);
-    setShowSegments(next.showSegments);
-    setDisplayPreferences((previous) => ({
-      ...previous,
+    patchDisplayPreferences({
+      showSegments: next.showSegments,
       overlays: {
-        ...previous.overlays,
+        ...displayPreferences.overlays,
         anchors: next.showAnchors,
         labels: next.showLabels,
         bounds: next.showBoundingBoxes,
         enabled: next.showAnchors || next.showLabels || next.showBoundingBoxes,
       },
-    }));
-  }, [previewOverlay]);
+    });
+  }, [displayPreferences.overlays, patchDisplayPreferences, previewOverlay]);
 
   const openSidebar = useCallback(() => {
     if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
@@ -1323,6 +1344,15 @@ function App() {
     requestFitAll();
   }, [requestFitAll, setDisplayPreference]);
 
+  const handleResetDisplaySettings = useCallback((mode: PlaygroundMode) => {
+    updateModeSettings(mode, {
+      ...DEFAULT_MODE_DISPLAY_PREFERENCES,
+      documentRoles: { ...DEFAULT_MODE_DISPLAY_PREFERENCES.documentRoles },
+      exportStyle: { ...DEFAULT_MODE_DISPLAY_PREFERENCES.exportStyle },
+      overlays: { ...DEFAULT_MODE_DISPLAY_PREFERENCES.overlays },
+    });
+  }, [updateModeSettings]);
+
   const handleCopyCode = async (): Promise<boolean> => {
     try {
       await copyText(code);
@@ -1568,10 +1598,14 @@ function App() {
           requestFitAll();
         }}
         isPrintMode={visiblePrintMode}
-        setIsPrintMode={(val) => {
-          setIsPrintMode(val);
-          requestFitAll();
-        }}
+        previewTarget={displayPreferences.target}
+        onPreviewTargetChange={handlePreviewTargetChange}
+        availableViewIds={displayResolvedData?.views ? Object.keys(displayResolvedData.views) : []}
+        visualMode={visualMode}
+        onVisualModeChange={setVisualMode}
+        displayPreferences={displayPreferences}
+        onModeSettingsChange={updateModeSettings}
+        onResetDisplaySettings={handleResetDisplaySettings}
         isDirty={isDirty}
         persistenceStatus={persistenceStatus}
         workspaceStats={workspaceStats}
@@ -1667,11 +1701,6 @@ function App() {
               />
               </Suspense>
             ),
-            layers: (
-              <Suspense fallback={<div className="component-loading" role="status">Loading layers…</div>}>
-                <LayersCard hiddenRoles={hiddenRoles} setHiddenRoles={setHiddenRoles} />
-              </Suspense>
-            )
           }}
         </Sidebar>
         </Suspense>
@@ -1782,14 +1811,10 @@ function App() {
                 hiddenRoles={hiddenRoles}
                 fitAllTrigger={fitAllTrigger}
                 selectedSheetId={effectiveSheetId}
-                visualMode={visualMode}
-                setVisualMode={setVisualMode}
-                previewTarget={activePreviewTarget}
-                onPreviewTargetChange={handlePreviewTargetChange}
-                availableSheetIds={displayDoc?.sheets ? Object.keys(displayDoc.sheets) : []}
-                availableViewIds={displayResolvedData?.views ? Object.keys(displayResolvedData.views) : []}
-                displayPreferences={displayPreferences}
-                onDisplayPreferencesChange={patchDisplayPreferences}
+                showGrid={displayPreferences.showGrid}
+                markerSize={displayPreferences.markerSize}
+                pointSize={displayPreferences.pointSize}
+                nonObjectTextSize={displayPreferences.nonObjectTextSize}
                 selectedObjectId={visibleSelectedObjectId}
                 relatedObjectIds={selectedRelatedObjectIds}
                 onSelectObject={handleSelectObject}

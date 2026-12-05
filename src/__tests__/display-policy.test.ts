@@ -48,10 +48,10 @@ describe('Playground display policy boundary', () => {
     expect(request.preview?.screenSpace).toMatchObject({
       strokeWidth: 3.5,
       helperStrokeWidth: 1.5,
-      pointSize: 6,
+      pointSize: 3,
       arrowheadSize: 10,
       markerSize: 7,
-      nonObjectTextSize: 14,
+      nonObjectTextSize: 14 * (96 / 72),
     });
     expect(request.preview?.linework).toEqual({ color: '#123456', fillOpacity: 0.35 });
   });
@@ -63,12 +63,12 @@ describe('Playground display policy boundary', () => {
     });
     const preview = toPreviewConfig(preferences);
 
-    expect(preview.visibility?.roles).toEqual({ guide: false, dimension: true });
+    expect(preview.visibility?.roles).toEqual({ construction: false, point: false, guide: false, dimension: true });
     expect(preview.visibility?.overlays).toEqual({
-      enabled: true,
-      anchors: true,
+      enabled: false,
+      anchors: false,
       labels: false,
-      bounds: true,
+      bounds: false,
       diagnostics: false,
     });
   });
@@ -85,7 +85,7 @@ describe('Playground display policy boundary', () => {
     expect(exportConfig).toEqual({
       format: 'svg',
       target: { sheetId: 'main' },
-      visibility: { roles: {} },
+      visibility: { roles: { construction: false, point: false } },
       metadata: undefined,
     });
     expect(exportConfig.visibility?.overlays).toBeUndefined();
@@ -105,5 +105,56 @@ describe('Playground display policy boundary', () => {
     expect(readDisplayPreferences(storage).mode).toBe('ShadedView');
     value = '{bad';
     expect(readDisplayPreferences(storage)).toEqual(DEFAULT_DISPLAY_PREFERENCES);
+  });
+
+  it('keeps settings separate by display mode and exports RenderedView visibility', () => {
+    const preferences = normalizeDisplayPreferences({
+      mode: 'Linework',
+      modes: {
+        Linework: { documentRoles: { point: true } },
+        RenderedView: { documentRoles: { construction: true, annotation: false } },
+      },
+    });
+
+    expect(toPreviewConfig(preferences).visibility?.roles).toMatchObject({ point: true });
+    expect(toExportConfig(preferences).visibility?.roles).toMatchObject({ construction: true, annotation: false });
+    expect(toExportConfig(preferences).visibility?.roles).not.toHaveProperty('point', true);
+  });
+
+  it('keeps grid visibility in the selected preview mode and out of export configuration', () => {
+    const preferences = normalizeDisplayPreferences({
+      mode: 'Linework',
+      modes: { Linework: { showGrid: false } },
+    });
+
+    expect(preferences.showGrid).toBe(false);
+    expect(preferences.modes.ShadedView.showGrid).toBe(true);
+    expect(toExportConfig(preferences)).not.toHaveProperty('showGrid');
+  });
+
+  it('maps RenderedView fallback styling into SVG export', () => {
+    const preferences = normalizeDisplayPreferences({
+      modes: {
+        RenderedView: {
+          exportStyle: {
+            stroke: '#123456',
+            fill: 'none',
+            opacity: 0.6,
+            strokeWidth: 2.5,
+            dash: '4 2',
+            fontSize: 16,
+          },
+        },
+      },
+    });
+
+    expect(toExportConfig(preferences).style).toEqual({
+      stroke: '#123456',
+      fill: 'none',
+      opacity: 0.6,
+      strokeWidth: 2.5,
+      dash: '4 2',
+      fontSize: 16 * (96 / 72),
+    });
   });
 });

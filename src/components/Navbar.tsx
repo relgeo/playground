@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { ICONS } from './Icons';
 import type { ViewMode, SidebarPosition } from '../types';
 import type { ThemeMode } from '../theme';
-import { getSheetPreviewEntryLabel, getSheetPreviewEntryTarget } from '../view-state';
 import { FileWorkspacePicker, type FileSourceValue } from './FileWorkspacePicker';
 import type { LocalDocument } from '../persistence';
 import type { WorkspaceStorageStats } from '../persistence';
+import { PreviewDisplaySettings } from './PreviewDisplaySettings';
+import type { DisplayModePreferences, DisplayPreferences, PlaygroundMode, PreviewTarget } from '../display-policy';
 
 import type { RelGeoDocument } from '@relgeo/core';
 
@@ -63,7 +64,14 @@ interface NavbarProps {
   selectedSheetId: string | null;
   onSheetChange: (sheetId: string | null) => void;
   isPrintMode: boolean;
-  setIsPrintMode: (val: boolean) => void;
+  previewTarget: PreviewTarget;
+  onPreviewTargetChange: (target: PreviewTarget) => void;
+  availableViewIds: string[];
+  visualMode: PlaygroundMode;
+  onVisualModeChange: (mode: PlaygroundMode) => void;
+  displayPreferences: DisplayPreferences;
+  onModeSettingsChange: (mode: PlaygroundMode, patch: Partial<DisplayModePreferences>) => void;
+  onResetDisplaySettings: (mode: PlaygroundMode) => void;
   actionFeedback?: { tone: 'success' | 'error'; message: string } | null;
   isDirty: boolean;
   persistenceStatus: 'saved' | 'saving' | 'error';
@@ -110,7 +118,14 @@ export function Navbar({
   selectedSheetId,
   onSheetChange,
   isPrintMode,
-  setIsPrintMode,
+  previewTarget,
+  onPreviewTargetChange,
+  availableViewIds,
+  visualMode,
+  onVisualModeChange,
+  displayPreferences,
+  onModeSettingsChange,
+  onResetDisplaySettings,
   actionFeedback,
   isDirty,
   persistenceStatus,
@@ -121,20 +136,6 @@ export function Navbar({
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const hasSheets = !!doc?.sheets && Object.keys(doc.sheets).length > 0;
-  const sheetIds = doc?.sheets ? Object.keys(doc.sheets) : [];
-  const sheetPreviewEntryTarget = getSheetPreviewEntryTarget(
-    sheetIds,
-    selectedSheetId,
-    isPrintMode
-  );
-  const sheetPreviewEntryLabel = getSheetPreviewEntryLabel(
-    sheetIds,
-    selectedSheetId,
-    isPrintMode
-  );
-  const currentPreviewLabel = isPrintMode && selectedSheetId
-    ? `Physical Preview: ${selectedSheetId}`
-    : 'Model Preview';
   const statusHint = statusDetail ? `${statusLabel} — ${statusDetail}` : statusLabel;
 
   const handleCopyCode = async () => {
@@ -217,41 +218,41 @@ export function Navbar({
             <div
               className="control-group preview-global-controls"
               role="group"
-              aria-label={`Global preview controls for ${currentPreviewLabel}`}
+              aria-label="Global preview controls"
               aria-controls="relgeo-preview"
               data-preview-mode={isPrintMode ? 'physical' : 'model'}
             >
-              <span
-                className={`preview-mode-label${isPrintMode ? ' is-physical' : ''}`}
-                title={hasSheets
-                  ? 'Preview route switches between model preview and sheet/view physical preview'
-                  : 'This document is currently in model preview'}
+              <select
+                className="preview-global-select preview-global-target"
+                aria-label="Preview target"
+                title="Choose scene or view to preview"
+                value={previewTarget.kind === 'view' && previewTarget.id ? `view:${previewTarget.id}` : 'scene'}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === 'scene') onPreviewTargetChange({ kind: 'scene', id: null });
+                  else if (value.startsWith('view:')) onPreviewTargetChange({ kind: 'view', id: value.slice(5) });
+                }}
               >
-                {currentPreviewLabel}
-              </span>
-              {sheetPreviewEntryTarget && sheetPreviewEntryLabel && (
-                <button
-                  type="button"
-                  onClick={() => onSheetChange(sheetPreviewEntryTarget)}
-                  title="Open the first available sheet/view physical preview without changing the default model-preview entry point"
-                  className="sheet-preview-entry"
-                >
-                  {sheetPreviewEntryLabel}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setIsPrintMode(!isPrintMode)} 
-                title={isPrintMode ? "Switch to Model Preview" : "Switch to Physical Preview"}
-                aria-pressed={isPrintMode}
-                aria-label={isPrintMode ? 'Switch to model preview' : 'Switch to physical preview'}
-                className={`preview-mode-toggle${isPrintMode ? ' active' : ''}`}
+                <option value="scene">Scene</option>
+                {availableViewIds.map((viewId) => <option key={viewId} value={`view:${viewId}`}>View: {viewId}</option>)}
+              </select>
+              <select
+                className="preview-global-select preview-global-mode"
+                aria-label="Visual mode"
+                title="Choose preview rendering mode"
+                value={visualMode}
+                onChange={(event) => onVisualModeChange(event.target.value as PlaygroundMode)}
               >
-                {ICONS.Printer}
-                <span className="preview-mode-toggle-label">
-                  {isPrintMode ? 'Physical' : 'Model'}
-                </span>
-              </button>
+                <option value="Linework">Linework</option>
+                <option value="ShadedView">ShadedView</option>
+                <option value="RenderedView">RenderedView</option>
+              </select>
+              <PreviewDisplaySettings
+                activeMode={visualMode}
+                modes={displayPreferences.modes}
+                onModeChange={onModeSettingsChange}
+                onReset={onResetDisplaySettings}
+              />
               <div className="navbar-divider navbar-divider-compact" />
               <button type="button" onClick={onZoomOut} title="Zoom Out" aria-label="Zoom out">{ICONS.ZoomOut}</button>
               <span className="zoom-readout" aria-live="polite" aria-label={`Zoom ${formatZoomLabel(zoom)}`}>{formatZoomLabel(zoom)}</span>
@@ -444,7 +445,7 @@ export function Navbar({
         </button>
       </div>
       <div className="action-feedback" role="status" aria-live="polite" aria-atomic="true">
-        {actionFeedback?.message}
+        {actionFeedback?.tone === 'error' ? actionFeedback.message : null}
       </div>
     </nav>
   );
