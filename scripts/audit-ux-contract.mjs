@@ -12,7 +12,6 @@ const componentFiles = [
   'src/components/Preview.tsx',
   'src/components/Sidebar.tsx',
   'src/components/Sidebar/ExampleCard.tsx',
-  'src/components/Sidebar/LayersCard.tsx',
   'src/components/Sidebar/MetaPresetsCard.tsx',
   'src/components/Sidebar/ParametersCard.tsx',
   'src/components/Sidebar/ProfilesCard.tsx',
@@ -128,7 +127,7 @@ if (!navbarSource.includes('aria-label="Playground navigation"')) fail('navigati
 if (!navbarSource.includes('role="status"') || !navbarSource.includes('aria-atomic="true"')) fail('status announcements must be atomic');
 for (const target of [
   'preview-global-controls',
-  'Global preview controls for ${currentPreviewLabel}',
+  'aria-label="Global preview controls"',
   'aria-controls="relgeo-preview"',
   'data-preview-mode={isPrintMode ? \'physical\' : \'model\'}',
   'aria-label="Copy source code"',
@@ -164,6 +163,7 @@ for (const target of [
 }
 
 const sidebarSource = await readFile(resolve(root, 'src/components/Sidebar.tsx'), 'utf8');
+if (sidebarSource.includes('LayersCard')) fail('removed Layers panel is still referenced');
 for (const target of [
   'const backdropRef = useRef<HTMLButtonElement>(null);',
   'focusable.push(backdropRef.current);',
