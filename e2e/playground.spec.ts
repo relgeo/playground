@@ -39,6 +39,12 @@ async function openPlayground(page: Page) {
   await expect(page.locator('main[data-bootstrap-state="ready"]')).toHaveAttribute('aria-busy', 'false');
 }
 
+test('stays ready after resolving unchanged source', async ({ page }) => {
+  await openPlayground(page);
+  await page.waitForTimeout(1_000);
+  await expect(page.getByRole('status', { name: /^READY/ })).toBeVisible();
+});
+
 async function openPlaygroundWithoutRequiringReady(page: Page) {
   await page.goto('./');
   await expect(page.getByRole('textbox', { name: 'RelGeo DSL source editor' })).toBeVisible();

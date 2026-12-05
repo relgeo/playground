@@ -60,6 +60,7 @@ import {
   type PlaygroundMode,
   type PreviewTarget,
 } from './display-policy';
+import { resolveActivePreviewTarget } from './preview-target';
 import { renderToSVG } from '@relgeo/renderer-svg';
 
 import type { RelGeoDocument, ResolvedScene, RelGeoError } from '@relgeo/core';
@@ -683,14 +684,14 @@ function App() {
     : null;
   const visiblePrintMode = (isPrintMode || preferenceSheetId !== null) && (!selectedSheetId || visibleSelectedSheetId !== null);
   const effectiveSheetId = getEffectiveSheetId(visibleSelectedSheetId, visiblePrintMode);
-  const activePreviewTarget = useMemo<PreviewTarget>(() => {
-    if (visiblePrintMode && effectiveSheetId) return { kind: 'sheet', id: effectiveSheetId };
-    const selected = displayPreferences.target;
-    if (selected.kind === 'view' && selected.id && displayResolvedData?.views?.[selected.id]) {
-      return selected;
-    }
-    return { kind: 'scene', id: null };
-  }, [displayPreferences.target, displayResolvedData, effectiveSheetId, visiblePrintMode]);
+  const effectiveSheetTarget = useMemo<PreviewTarget | null>(
+    () => visiblePrintMode && effectiveSheetId ? { kind: 'sheet', id: effectiveSheetId } : null,
+    [effectiveSheetId, visiblePrintMode],
+  );
+  const activePreviewTarget = useMemo<PreviewTarget>(
+    () => resolveActivePreviewTarget(displayPreferences.target, displayResolvedData?.views, effectiveSheetTarget),
+    [displayPreferences.target, displayResolvedData?.views, effectiveSheetTarget],
+  );
   const activeDisplayPreferences = useMemo<DisplayPreferences>(() => {
     const documentRoles = { ...displayPreferences.documentRoles };
     for (const role of hiddenRoles) documentRoles[role] = false;
