@@ -50,6 +50,17 @@ import {
 } from './worker-sequencing';
 import { WorkerLifecycle, type WorkerLifecycleFailure } from './worker-lifecycle';
 import { getProfileOverrides } from './parameter-controls';
+import {
+  DEFAULT_DISPLAY_PREFERENCES,
+  persistDisplayPreferences,
+  readDisplayPreferences,
+  toExportRenderRequest,
+  toPreviewRenderRequest,
+  type DisplayPreferences,
+  type PlaygroundMode,
+  type PreviewTarget,
+} from './display-policy';
+import { renderToSVG } from '@relgeo/renderer-svg';
 
 import type { RelGeoDocument, ResolvedScene, RelGeoError } from '@relgeo/core';
 
@@ -68,7 +79,6 @@ const LayersCard = lazy(() => import('./components/Sidebar/LayersCard').then((mo
 const DEFAULT_HIDDEN_ROLES = new Set<string>(['construction']);
 const MIN_PREVIEW_ZOOM = 0.01;
 const MAX_PREVIEW_ZOOM = 10000;
-const DEFAULT_STATIC_PREVIEW_STROKE_PX = 2;
 
 interface ConfirmationRequest {
   title: string;
@@ -186,15 +196,18 @@ function App() {
     hasDraftChanges: false,
     hasInvalidDrafts: false,
   });
+  const [displayPreferences, setDisplayPreferences] = useState<DisplayPreferences>(() => (
+    typeof window === 'undefined' ? DEFAULT_DISPLAY_PREFERENCES : readDisplayPreferences(window.localStorage)
+  ));
   const [wordWrap, setWordWrap] = useState(false);
   const [zoom, setZoom] = useState(100);
   const [showDimensions, setShowDimensions] = useState(true);
   const [showAnnotations, setShowAnnotations] = useState(true);
-  const [showAnchors, setShowAnchors] = useState(false);
-  const [showLabels, setShowLabels] = useState(false);
-  const [showBoundingBox, setShowBoundingBox] = useState(false);
+  const [showAnchors, setShowAnchors] = useState(() => displayPreferences.overlays.anchors);
+  const [showLabels, setShowLabels] = useState(() => displayPreferences.overlays.labels);
+  const [showBoundingBox, setShowBoundingBox] = useState(() => displayPreferences.overlays.bounds);
+  const [showSegments, setShowSegments] = useState(false);
   const [isPrintMode, setIsPrintMode] = useState(false);
-  const [previewLineMode, setPreviewLineMode] = useState<PreviewLineMode>('static');
   const [hiddenRoles, setHiddenRoles] = useState<Set<string>>(new Set(DEFAULT_HIDDEN_ROLES));
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('resolved');
@@ -234,6 +247,62 @@ function App() {
     applyThemeMode(themeMode);
     persistThemeMode(themeMode);
   }, [themeMode]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') persistDisplayPreferences(displayPreferences, window.localStorage);
+  }, [displayPreferences]);
+
+  const setDisplayPreference = useCallback(<K extends keyof DisplayPreferences>(
+    key: K,
+    value: DisplayPreferences[K],
+  ) => {
+    setDisplayPreferences((previous) => ({ ...previous, [key]: value }));
+  }, []);
+  const patchDisplayPreferences = useCallback((patch: Partial<DisplayPreferences>) => {
+    setDisplayPreferences((previous) => ({ ...previous, ...patch }));
+  }, []);
+
+  const previewLineMode: PreviewLineMode = displayPreferences.screenSpacePolicy === 'Relative'
+    ? 'physical-relative'
+    : 'static';
+  const setPreviewLineMode = useCallback((mode: PreviewLineMode) => {
+    setDisplayPreference('screenSpacePolicy', mode === 'physical-relative' ? 'Relative' : 'Static');
+  }, [setDisplayPreference]);
+  const visualMode = displayPreferences.mode;
+  const setVisualMode = useCallback((mode: PlaygroundMode) => setDisplayPreference('mode', mode), [setDisplayPreference]);
+  const previewOverlay = useMemo(() => ({
+    showAnchors,
+    showBoundingBoxes: showBoundingBox,
+    showLabels,
+    showSegments,
+  }), [showAnchors, showBoundingBox, showLabels, showSegments]);
+  const setPreviewOverlay = useCallback((updater: (current: {
+    showAnchors: boolean;
+    showBoundingBoxes: boolean;
+    showLabels: boolean;
+    showSegments: boolean;
+  }) => {
+    showAnchors: boolean;
+    showBoundingBoxes: boolean;
+    showLabels: boolean;
+    showSegments: boolean;
+  }) => {
+    const next = updater(previewOverlay);
+    setShowAnchors(next.showAnchors);
+    setShowBoundingBox(next.showBoundingBoxes);
+    setShowLabels(next.showLabels);
+    setShowSegments(next.showSegments);
+    setDisplayPreferences((previous) => ({
+      ...previous,
+      overlays: {
+        ...previous.overlays,
+        anchors: next.showAnchors,
+        labels: next.showLabels,
+        bounds: next.showBoundingBoxes,
+        enabled: next.showAnchors || next.showLabels || next.showBoundingBoxes,
+      },
+    }));
+  }, [previewOverlay]);
 
   const openSidebar = useCallback(() => {
     if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
@@ -604,11 +673,46 @@ function App() {
   const visibleSelectedObjectId = selectedObjectId && displayResolvedData?.objects?.[selectedObjectId]
     ? selectedObjectId
     : null;
-  const visibleSelectedSheetId = selectedSheetId && displayDoc?.sheets?.[selectedSheetId]
-    ? selectedSheetId
+  const preferenceSheetId = displayPreferences.target.kind === 'sheet'
+    && displayPreferences.target.id
+    && displayDoc?.sheets?.[displayPreferences.target.id]
+    ? displayPreferences.target.id
     : null;
-  const visiblePrintMode = isPrintMode && (!selectedSheetId || visibleSelectedSheetId !== null);
+  const visibleSelectedSheetId = (selectedSheetId ?? preferenceSheetId) && displayDoc?.sheets?.[selectedSheetId ?? preferenceSheetId!]
+    ? selectedSheetId ?? preferenceSheetId
+    : null;
+  const visiblePrintMode = (isPrintMode || preferenceSheetId !== null) && (!selectedSheetId || visibleSelectedSheetId !== null);
   const effectiveSheetId = getEffectiveSheetId(visibleSelectedSheetId, visiblePrintMode);
+  const activePreviewTarget = useMemo<PreviewTarget>(() => {
+    if (visiblePrintMode && effectiveSheetId) return { kind: 'sheet', id: effectiveSheetId };
+    const selected = displayPreferences.target;
+    if (selected.kind === 'view' && selected.id && displayResolvedData?.views?.[selected.id]) {
+      return selected;
+    }
+    return { kind: 'scene', id: null };
+  }, [displayPreferences.target, displayResolvedData, effectiveSheetId, visiblePrintMode]);
+  const activeDisplayPreferences = useMemo<DisplayPreferences>(() => {
+    const documentRoles = { ...displayPreferences.documentRoles };
+    for (const role of hiddenRoles) documentRoles[role] = false;
+    if (!showDimensions) documentRoles.dimension = false;
+    if (!showAnnotations) documentRoles.annotation = false;
+
+    return {
+      ...displayPreferences,
+      target: activePreviewTarget,
+      documentRoles,
+      overlays: {
+        ...displayPreferences.overlays,
+        // Browser SVG overlays own model-preview interaction. Renderer
+        // overlays are enabled only for the sheet/physical route so the two
+        // layers cannot double-render anchors or labels.
+        enabled: visiblePrintMode && displayPreferences.overlays.enabled,
+        anchors: visiblePrintMode && showAnchors,
+        labels: visiblePrintMode && showLabels,
+        bounds: visiblePrintMode && showBoundingBox,
+      },
+    };
+  }, [activePreviewTarget, displayPreferences, hiddenRoles, showAnnotations, showAnchors, showBoundingBox, showDimensions, showLabels, visiblePrintMode]);
   const selectedRelatedObjectIds = useMemo(() => {
     if (!visibleSelectedObjectId || !displayDoc?.objects || !displayResolvedData?.objects) return [];
 
@@ -731,6 +835,7 @@ function App() {
       showLabels: isPrintMode ? showLabels : false,
       hiddenRoles: Array.from(hiddenRoles),
       nonScalingStroke: isPrintMode ? undefined : false,
+      renderRequest: toPreviewRenderRequest(activeDisplayPreferences),
       previousRecoveryState: workerRecoveryStateRef.current,
       previousAnalysis: workerAnalysisRef.current?.documentId === documentId
         ? workerAnalysisRef.current
@@ -740,7 +845,7 @@ function App() {
       // Lifecycle callbacks own user-visible failures; the promise is kept
       // rejected for callers/tests without creating an unhandled rejection.
     });
-  }, [deferredCode, paramOverrides, selectedProfile, effectiveSheetId, isPrintMode, showDimensions, showAnnotations, showAnchors, showBoundingBox, showLabels, hiddenRoles, activeDocumentId, isSharedDraft, selectedExample]);
+  }, [activeDisplayPreferences, deferredCode, paramOverrides, selectedProfile, effectiveSheetId, isPrintMode, showDimensions, showAnnotations, showAnchors, showBoundingBox, showLabels, hiddenRoles, activeDocumentId, isSharedDraft, selectedExample]);
 
   const applyExampleChange = (key: string) => {
     startTransition(() => {
@@ -1182,12 +1287,18 @@ function App() {
   };
 
   const handleExport = () => {
-    if (!displaySvgContent) {
+    if (!displayResolvedData) {
       setActionFeedback({ tone: 'error', message: 'Export is unavailable until a preview is ready.' });
       return;
     }
     try {
-      const blob = new Blob([displaySvgContent], { type: 'image/svg+xml' });
+      // Export is a fresh RenderedView request. It never serializes the active
+      // viewport SVG, zoom, pan, mode, or editor overlays. Preview visibility
+      // can only enter this path through an explicit ExportConfig mapping.
+      const exportSvg = renderToSVG(displayResolvedData, {
+        request: toExportRenderRequest(activeDisplayPreferences),
+      });
+      const blob = new Blob([exportSvg], { type: 'image/svg+xml' });
       triggerBlobDownload(blob, getExportFileName(selectedExample, effectiveSheetId, isPrintMode));
       setActionFeedback({ tone: 'success', message: 'SVG exported.' });
     } catch (e) {
@@ -1195,6 +1306,21 @@ function App() {
       setActionFeedback({ tone: 'error', message: 'SVG export failed. Try again.' });
     }
   };
+
+  const handlePreviewTargetChange = useCallback((target: PreviewTarget) => {
+    setDisplayPreference('target', target);
+    if (target.kind === 'scene') {
+      setSelectedSheetId(null);
+      setIsPrintMode(false);
+    } else if (target.kind === 'sheet' && target.id) {
+      setSelectedSheetId(target.id);
+      setIsPrintMode(true);
+    } else if (target.kind === 'view') {
+      setSelectedSheetId(null);
+      setIsPrintMode(false);
+    }
+    requestFitAll();
+  }, [requestFitAll, setDisplayPreference]);
 
   const handleCopyCode = async (): Promise<boolean> => {
     try {
@@ -1640,18 +1766,29 @@ function App() {
                 showAnnotations={showAnnotations}
                 setShowAnnotations={setShowAnnotations}
                 showAnchors={showAnchors}
-                setShowAnchors={setShowAnchors}
+                setShowAnchors={(value) => setPreviewOverlay((current) => ({ ...current, showAnchors: value }))}
                 showLabels={showLabels}
-                setShowLabels={setShowLabels}
+                setShowLabels={(value) => setPreviewOverlay((current) => ({ ...current, showLabels: value }))}
                 showBoundingBox={showBoundingBox}
-                setShowBoundingBox={setShowBoundingBox}
+                setShowBoundingBox={(value) => setPreviewOverlay((current) => ({ ...current, showBoundingBoxes: value }))}
+                overlay={previewOverlay}
+                setOverlay={setPreviewOverlay}
                 isPrintMode={visiblePrintMode}
                 previewLineMode={previewLineMode}
                 setPreviewLineMode={setPreviewLineMode}
-                staticPreviewStrokePx={DEFAULT_STATIC_PREVIEW_STROKE_PX}
+                geometryStrokeWidth={displayPreferences.geometryStrokeWidth}
+                helperStrokeWidth={displayPreferences.helperStrokeWidth}
                 hiddenRoles={hiddenRoles}
                 fitAllTrigger={fitAllTrigger}
                 selectedSheetId={effectiveSheetId}
+                visualMode={visualMode}
+                setVisualMode={setVisualMode}
+                previewTarget={activePreviewTarget}
+                onPreviewTargetChange={handlePreviewTargetChange}
+                availableSheetIds={displayDoc?.sheets ? Object.keys(displayDoc.sheets) : []}
+                availableViewIds={displayResolvedData?.views ? Object.keys(displayResolvedData.views) : []}
+                displayPreferences={displayPreferences}
+                onDisplayPreferencesChange={patchDisplayPreferences}
                 selectedObjectId={visibleSelectedObjectId}
                 relatedObjectIds={selectedRelatedObjectIds}
                 onSelectObject={handleSelectObject}

@@ -2,6 +2,7 @@ import { useCallback, useRef, useEffect, useState, type PointerEventHandler, typ
 import { applyTransformPipeline, getObjectBoundingBox, calculateBoundingBox } from '@relgeo/core';
 import type { ConstraintViolation, RelGeoError, ResolvedScene, ResolvedObject, ResolvedPath, ResolvedPolygon, ResolvedDimension, ResolvedAnnotation, ResolvedTransform } from '@relgeo/core';
 import type { DragState, OverlayConfig, PreviewLineMode } from '../types';
+import type { DisplayPreferences, PlaygroundMode, PreviewTarget } from '../display-policy';
 import { ICONS } from './Icons';
 import {
   getPreviewStageHint,
@@ -54,13 +55,24 @@ interface PreviewProps {
   setShowLabels: (val: boolean) => void;
   showBoundingBox: boolean;
   setShowBoundingBox: (val: boolean) => void;
+  overlay: OverlayConfig;
+  setOverlay: (updater: (current: OverlayConfig) => OverlayConfig) => void;
   isPrintMode: boolean;
   previewLineMode: PreviewLineMode;
   setPreviewLineMode: (mode: PreviewLineMode) => void;
-  staticPreviewStrokePx: number;
+  geometryStrokeWidth: number;
+  helperStrokeWidth: number;
   hiddenRoles?: Set<string>;
   fitAllTrigger: number;
   selectedSheetId: string | null;
+  visualMode: PlaygroundMode;
+  setVisualMode: (mode: PlaygroundMode) => void;
+  previewTarget: PreviewTarget;
+  onPreviewTargetChange: (target: PreviewTarget) => void;
+  availableSheetIds: string[];
+  availableViewIds: string[];
+  displayPreferences: DisplayPreferences;
+  onDisplayPreferencesChange: (patch: Partial<DisplayPreferences>) => void;
   selectedObjectId?: string | null;
   relatedObjectIds?: string[];
   onSelectObject?: (objectId: string | null) => void;
@@ -94,13 +106,24 @@ export function Preview({
   setShowLabels,
   showBoundingBox,
   setShowBoundingBox,
+  overlay,
+  setOverlay,
   isPrintMode,
   previewLineMode,
   setPreviewLineMode,
-  staticPreviewStrokePx,
+  geometryStrokeWidth,
+  helperStrokeWidth,
   hiddenRoles,
   fitAllTrigger,
   selectedSheetId,
+  visualMode,
+  setVisualMode,
+  previewTarget,
+  onPreviewTargetChange,
+  availableSheetIds,
+  availableViewIds,
+  displayPreferences,
+  onDisplayPreferencesChange,
   selectedObjectId = null,
   relatedObjectIds = [],
   onSelectObject,
@@ -120,14 +143,6 @@ export function Preview({
   const previewHint = getPreviewToolbarHint(toolbarMode, selectedSheetId);
   const previewStageHint = getPreviewStageHint(toolbarMode);
   
-  // Custom overlay settings state
-  const [overlay, setOverlay] = useState<OverlayConfig>({
-    showAnchors: true,
-    showBoundingBoxes: false,
-    showLabels: true,
-    showSegments: false,
-  });
-
   // State to track hovered anchor/object
   const [hoveredAnchor, setHoveredAnchor] = useState<{ objectId: string; name: string; x: number; y: number } | null>(null);
 
@@ -265,13 +280,17 @@ export function Preview({
     if (!screenScale) return;
 
     const sceneUnitToCssPxAt100 = screenScale.pxPerSceneUnit;
-    const safeStaticStrokePx = staticPreviewStrokePx > 0 ? staticPreviewStrokePx : 1;
+    const isHelperRole = (role: string | null) => (
+      role === 'construction' || role === 'guide' || role === 'centerline' || role === 'hidden'
+    );
 
     for (const node of strokeNodes) {
       const source = node.getAttribute('data-preview-stroke-source');
       const baseStrokeWidth = Number(node.getAttribute('data-preview-stroke-width') ?? '0');
 
-      let targetScreenPx = safeStaticStrokePx;
+      const role = node.getAttribute('data-role');
+      const configuredWidth = isHelperRole(role) ? helperStrokeWidth : geometryStrokeWidth;
+      let targetScreenPx = configuredWidth > 0 ? configuredWidth : 1;
       if (previewLineMode === 'physical-relative' && source === 'explicit' && baseStrokeWidth > 0) {
         targetScreenPx = baseStrokeWidth * sceneUnitToCssPxAt100;
       }
@@ -279,7 +298,7 @@ export function Preview({
       node.style.strokeWidth = `${targetScreenPx}px`;
       node.style.vectorEffect = 'non-scaling-stroke';
     }
-  }, [isPrintMode, previewLineMode, resolvedData, selectedSheetId, staticPreviewStrokePx, svgContent, zoom]);
+  }, [geometryStrokeWidth, helperStrokeWidth, isPrintMode, previewLineMode, resolvedData, selectedSheetId, svgContent, zoom]);
 
   useEffect(() => {
     if (!selectedObjectId || !stageRef.current || !svgContent) return;
@@ -886,6 +905,94 @@ export function Preview({
             {previewHint}
           </span>
         </div>
+        <div className="preview-toolset" role="group" aria-label="Preview target and visual mode">
+          <label className="preview-select-control">
+            <span>Target</span>
+            <select
+              aria-label="Preview target"
+              value={previewTarget.kind === 'scene' ? 'scene' : `${previewTarget.kind}:${previewTarget.id ?? ''}`}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === 'scene') onPreviewTargetChange({ kind: 'scene', id: null });
+                else {
+                  const [kind, ...idParts] = value.split(':');
+                  if ((kind === 'sheet' || kind === 'view') && idParts.length > 0) {
+                    onPreviewTargetChange({ kind, id: idParts.join(':') });
+                  }
+                }
+              }}
+            >
+              <option value="scene">Scene</option>
+              {availableViewIds.map((viewId) => (
+                <option key={viewId} value={`view:${viewId}`}>View: {viewId}</option>
+              ))}
+              {availableSheetIds.map((sheetId) => (
+                <option key={sheetId} value={`sheet:${sheetId}`}>Sheet: {sheetId}</option>
+              ))}
+            </select>
+          </label>
+          <label className="preview-select-control">
+            <span>Mode</span>
+            <select
+              aria-label="Visual mode"
+              value={visualMode}
+              onChange={(event) => setVisualMode(event.target.value as PlaygroundMode)}
+            >
+              <option value="Linework">Linework</option>
+              <option value="ShadedView">ShadedView</option>
+              <option value="RenderedView">RenderedView</option>
+            </select>
+          </label>
+        </div>
+        <details className="preview-display-settings">
+          <summary>Display settings</summary>
+          <div className="preview-display-settings-grid">
+            {([
+              ['geometryStrokeWidth', 'Geometry stroke', 0.5, 12, 0.5],
+              ['helperStrokeWidth', 'Helper stroke', 0.5, 12, 0.5],
+              ['pointSize', 'Point size', 1, 24, 1],
+              ['arrowheadSize', 'Arrowhead size', 1, 32, 1],
+              ['markerSize', 'Marker size', 1, 24, 1],
+              ['nonObjectTextSize', 'Auxiliary text size', 1, 32, 1],
+            ] as const).map(([key, label, min, max, step]) => (
+              <label key={key} className="preview-display-setting">
+                <span>{label}</span>
+                <input
+                  type="number"
+                  min={min}
+                  max={max}
+                  step={step}
+                  value={displayPreferences[key]}
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (Number.isFinite(value) && value >= min && value <= max) {
+                      onDisplayPreferencesChange({ [key]: value });
+                    }
+                  }}
+                />
+              </label>
+            ))}
+            <label className="preview-display-setting">
+              <span>Linework color</span>
+              <input
+                type="color"
+                value={displayPreferences.lineworkColor}
+                onChange={(event) => onDisplayPreferencesChange({ lineworkColor: event.target.value })}
+              />
+            </label>
+            <label className="preview-display-setting">
+              <span>Linework fill opacity</span>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={displayPreferences.lineworkFillOpacity}
+                onChange={(event) => onDisplayPreferencesChange({ lineworkFillOpacity: Number(event.target.value) })}
+              />
+            </label>
+          </div>
+        </details>
         <div className="preview-overlay-groups" role="group" aria-label="Preview overlays and line mode">
           {toolbarMode === 'model' && (
             <>

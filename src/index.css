@@ -864,8 +864,72 @@ button:disabled {
   border-left: 1px solid var(--line);
 }
 
+.preview-display-settings {
+  position: relative;
+  align-self: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.preview-display-settings summary {
+  cursor: pointer;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.preview-display-settings[open] .preview-display-settings-grid {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(11rem, 1fr));
+  gap: 0.65rem 1rem;
+  width: min(32rem, calc(100vw - 2rem));
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+}
+
+.preview-display-setting {
+  display: grid;
+  grid-template-columns: 1fr 5rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.preview-display-setting input {
+  width: 100%;
+  min-width: 0;
+}
+
 .preview-toolset:first-child {
   border-left: 0;
+}
+
+.preview-select-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.preview-select-control select {
+  min-width: 7rem;
+  max-width: 12rem;
+  padding: 0.2rem 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 0.72rem;
 }
 
 .preview-overlay-button {
@@ -3039,6 +3103,16 @@ button:disabled {
     border-left: 0;
     border-top: 1px solid var(--line);
     padding: 0.25rem 0;
+  }
+
+  .preview-select-control {
+    min-width: min(100%, 13rem);
+    justify-content: space-between;
+  }
+
+  .preview-select-control select {
+    flex: 1 1 auto;
+    max-width: none;
   }
 
   .preview-toolset:first-child {

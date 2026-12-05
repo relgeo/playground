@@ -73,6 +73,7 @@ export function processWorkerRequest({
   showLabels,
   hiddenRoles = ['construction'],
   nonScalingStroke,
+  renderRequest,
   previousRecoveryState,
   previousAnalysis,
 }: WorkerRequestInput): WorkerResponse {
@@ -131,6 +132,7 @@ export function processWorkerRequest({
 
     // 3. Render to SVG
     const svgContent = renderToSVG(scene, {
+      request: renderRequest,
       sheetId: selectedSheetId || undefined,
       showDimension: showDimensions !== false && !hiddenRoles.includes('dimension'),
       showAnnotation: showAnnotations !== false && !hiddenRoles.includes('annotation'),

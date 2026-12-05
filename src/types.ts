@@ -1,6 +1,7 @@
 import type { RelGeoDocument, ResolvedScene } from '@relgeo/core';
 import type { AnalysisResult, PreviousAnalysisState, ResultProvenance } from '@relgeo/language-service';
 import type { InspectorDependencyGraphEntry } from './inspector-helpers';
+import type { RenderRequest } from '@relgeo/renderer-svg';
 
 export type InspectorTab = 'resolved' | 'values' | 'errors' | 'graph' | 'bom';
 export type DragState = { startX: number; startY: number; originX: number; originY: number } | null;
@@ -49,6 +50,8 @@ export interface WorkerRequest extends WorkerDocumentIdentity {
   showLabels?: boolean;
   hiddenRoles?: string[];
   nonScalingStroke?: boolean;
+  /** Explicit preview request; export configuration is intentionally not sent here. */
+  renderRequest?: RenderRequest;
   /** Previous response state lets the worker distinguish a recovery from a stable render. */
   previousRecoveryState?: WorkerRecoveryState;
   /** Previous same-document language-service state keeps recovery stateless and serializable. */
