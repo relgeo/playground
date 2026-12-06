@@ -53,6 +53,15 @@ objects:
   marker:
     type: point
     at: [10, 10]
+  control_handle:
+    type: point
+    at: [40, 10]
+  curve:
+    type: cubic
+    from: [20, 10]
+    cp1: control_handle
+    cp2: [45, 30]
+    to: [60, 20]
   panel:
     type: rect
     size: [20, 20]
@@ -79,17 +88,24 @@ objects:
   await expect(page.locator('.svg-wrapper')).toHaveClass(/grid-hidden/);
   await points.check();
   await expect(page.locator('.svg-inner-wrapper [data-role="point"]').first()).toBeVisible();
+  await expect(page.locator('.svg-inner-wrapper #control_handle')).toHaveCount(0);
   await expect(page.locator('.canvas-overlay .overlay-anchor')).toHaveCount(0);
   await anchorPoints.check();
+  await expect(page.locator('.svg-inner-wrapper #control_handle')).toBeVisible();
   await expect(page.locator('.canvas-overlay .overlay-anchor').first()).toBeVisible();
   await points.uncheck();
+  await expect(page.locator('.svg-inner-wrapper #marker')).toHaveCount(0);
+  await expect(page.locator('.svg-inner-wrapper #control_handle')).toBeVisible();
   await expect(page.locator('.canvas-overlay .overlay-anchor').first()).toBeVisible();
+  await anchorPoints.uncheck();
+  await expect(page.locator('.svg-inner-wrapper #control_handle')).toHaveCount(0);
   await construction.check();
   const exportStroke = settings.getByRole('textbox', { name: 'SVG default stroke' });
   await exportStroke.fill('#ff0000');
 
   await settings.getByRole('button', { name: 'Reset RenderedView settings' }).click();
   await expect(points).not.toBeChecked();
+  await expect(anchorPoints).not.toBeChecked();
   await expect(construction).not.toBeChecked();
   await expect(grid).toBeChecked();
   await expect(exportStroke).toHaveValue('');

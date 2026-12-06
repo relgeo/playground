@@ -853,6 +853,7 @@ function App() {
       showDimensions: isPrintMode ? showDimensions : false,
       showAnnotations: isPrintMode ? showAnnotations : false,
       showAnchors: isPrintMode ? showAnchors : false,
+      showAnchorPoints: showAnchors,
       showBoundingBox: isPrintMode ? showBoundingBox : false,
       showLabels: isPrintMode ? showLabels : false,
       hiddenRoles: Array.from(hiddenRoles),

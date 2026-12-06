@@ -304,7 +304,7 @@ export function Preview({
     const syncScreenSpaceSize = () => {
       frame = 0;
       const screenSpaceElements = Array.from(stage.querySelectorAll<SVGGraphicsElement>(
-        '[data-role="point"], [data-screen-space-size]',
+        '[data-role="point"], [data-role="anchor-point"], [data-screen-space-size]',
       ));
 
       for (const screenSpaceElement of screenSpaceElements) {
@@ -331,9 +331,11 @@ export function Preview({
         }
         const screenBounds = screenSpaceElement.getBoundingClientRect();
         const isAuthoredPoint = screenSpaceElement.getAttribute('data-role') === 'point';
+        const isAnchorPoint = screenSpaceElement.getAttribute('data-role') === 'anchor-point';
         const currentPointSize = Math.max(screenBounds.width, screenBounds.height);
-        const pointCompensation = isAuthoredPoint && currentPointSize > 0
-          ? pointSize / currentPointSize
+        const targetPointSize = isAnchorPoint ? markerSize : pointSize;
+        const pointCompensation = (isAuthoredPoint || isAnchorPoint) && currentPointSize > 0
+          ? targetPointSize / currentPointSize
           : null;
         const matrixScale = Math.hypot(matrix.a, matrix.b);
         // Project the local box through the element's full SVG matrix before
@@ -376,7 +378,7 @@ export function Preview({
       if (frame) window.cancelAnimationFrame(frame);
       observer?.disconnect();
     };
-  }, [isPrintMode, lineworkColor, nonObjectTextSize, pointSize, resolvedData, selectedSheetId, svgContent, visualMode, zoom]);
+  }, [isPrintMode, lineworkColor, markerSize, nonObjectTextSize, pointSize, resolvedData, selectedSheetId, svgContent, visualMode, zoom]);
 
   useEffect(() => {
     if (!selectedObjectId || !stageRef.current || !svgContent) return;
