@@ -120,8 +120,8 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
                 <span>Indices</span>
               </label>
               <label className="preview-display-check">
-                <input type="checkbox" aria-label="Show anchors" checked={settings.overlays.anchors} onChange={(event) => updateOverlay('anchors', event.target.checked)} />
-                <span>Anchors</span>
+                <input type="checkbox" aria-label="Show anchor points" checked={settings.overlays.anchors} onChange={(event) => updateOverlay('anchors', event.target.checked)} />
+                <span>Anchor points</span>
               </label>
               <label className="preview-display-check">
                 <input type="checkbox" aria-label="Show bounding boxes" checked={settings.overlays.bounds} onChange={(event) => updateOverlay('bounds', event.target.checked)} />

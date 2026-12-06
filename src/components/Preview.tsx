@@ -579,7 +579,6 @@ export function Preview({
     // into scene units so they remain visually stable on screen.
     const s = screenScale.sceneUnitsPerPx;
     const auxiliaryTextSizePx = nonObjectTextSize * (96 / 72);
-    const objectLabelPaddingPx = auxiliaryTextSizePx * 0.45;
 
     const parentMap = new Map<string, string>();
     if (rData.objects) {
@@ -601,8 +600,6 @@ export function Preview({
             // Pass parentMap to getBoundingBox so it uses the world-space bounding box
             const bbox = getBoundingBox(id, obj, parentMap);
             const labelPos = getAbsoluteLabelPosition(id, obj, objectsMap, parentMap);
-            const objectLabelWidth = id.length * auxiliaryTextSizePx * 0.62 + objectLabelPaddingPx * 2;
-            const objectLabelHeight = auxiliaryTextSizePx * 1.45;
 
             return (
               <g key={id} data-overlay-object-id={id}>
@@ -713,7 +710,7 @@ export function Preview({
                           className="overlay-interactive overlay-anchor"
                           role="button"
                           tabIndex={0}
-                          aria-label={`${anchorName} anchor for ${id} at ${x.toFixed(1)}, ${y.toFixed(1)}`}
+                          aria-label={`${anchorName} anchor point for ${id} at ${x.toFixed(1)}, ${y.toFixed(1)}`}
                           aria-pressed={selectedObjectId === id}
                           onPointerEnter={() => setHoveredAnchor({ objectId: id, name: anchorName, x, y })}
                           onPointerLeave={() => setHoveredAnchor(null)}
@@ -748,18 +745,6 @@ export function Preview({
                       onSelectObject?.(id);
                     }}
                   >
-                    <rect
-                      x={-objectLabelWidth / 2}
-                      y={-auxiliaryTextSizePx * 1.08}
-                      width={objectLabelWidth}
-                      height={objectLabelHeight}
-                      rx={auxiliaryTextSizePx * 0.2}
-                      fill={visualMode === 'Linework' ? 'var(--surface)' : selectedObjectId === id ? 'var(--brand)' : isRelated ? 'var(--accent)' : 'var(--ink)'}
-                      stroke={selectedObjectId === id ? 'var(--brand)' : isRelated ? 'var(--accent)' : visualMode === 'Linework' ? lineworkColor : 'rgba(255, 255, 255, 0.2)'}
-                      strokeWidth={auxiliaryTextSizePx * 0.04}
-                      opacity={selectedObjectId === id || isRelated ? '0.9' : '0.75'}
-                      data-screen-space-size="text"
-                    />
                     <text
                       x={0}
                       y={0}
@@ -1009,8 +994,8 @@ export function Preview({
                 type="button"
                 onClick={() => setOverlay(p => ({ ...p, showAnchors: !p.showAnchors }))}
                 className={`preview-overlay-button ${overlay.showAnchors ? 'active' : ''}`}
-                title="Toggle Anchors"
-                aria-label="Toggle anchors"
+                title="Toggle anchor points"
+                aria-label="Toggle anchor points"
                 aria-pressed={overlay.showAnchors}
               >
                 {ICONS.Anchors}
@@ -1067,8 +1052,8 @@ export function Preview({
                 type="button"
                 onClick={() => setShowAnchors(!showAnchors)}
                 className={`preview-overlay-button ${showAnchors ? 'active' : ''}`}
-                title="Toggle Anchors"
-                aria-label="Toggle anchors"
+                title="Toggle anchor points"
+                aria-label="Toggle anchor points"
                 aria-pressed={showAnchors}
               >
                 {ICONS.Anchors}
