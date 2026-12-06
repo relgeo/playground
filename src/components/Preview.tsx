@@ -301,7 +301,7 @@ export function Preview({
 
     const stage = stageRef.current;
     let frame = 0;
-    const syncPointScreenSize = () => {
+    const syncScreenSpaceSize = () => {
       frame = 0;
       const screenSpaceElements = Array.from(stage.querySelectorAll<SVGGraphicsElement>(
         '[data-role="point"], [data-screen-space-size]',
@@ -309,11 +309,11 @@ export function Preview({
 
       for (const screenSpaceElement of screenSpaceElements) {
         let wrapper = screenSpaceElement.parentElement as SVGGElement | null;
-        if (!wrapper?.hasAttribute('data-point-screen-space-wrapper')) {
+        if (!wrapper?.hasAttribute('data-screen-space-wrapper')) {
           const parent = screenSpaceElement.parentNode;
           if (!parent) continue;
           wrapper = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-          wrapper.setAttribute('data-point-screen-space-wrapper', 'true');
+          wrapper.setAttribute('data-screen-space-wrapper', 'true');
           parent.insertBefore(wrapper, screenSpaceElement);
           wrapper.appendChild(screenSpaceElement);
         }
@@ -355,10 +355,10 @@ export function Preview({
       }
     };
     const scheduleSync = () => {
-      if (!frame) frame = window.requestAnimationFrame(syncPointScreenSize);
+      if (!frame) frame = window.requestAnimationFrame(syncScreenSpaceSize);
     };
 
-    syncPointScreenSize();
+    syncScreenSpaceSize();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleSync);
     observer?.observe(stage);
     const svg = stage.querySelector('.svg-inner-wrapper > svg');
