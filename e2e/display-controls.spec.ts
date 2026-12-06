@@ -200,6 +200,13 @@ objects:
     size: [40, 30]
     place:
       topLeft: [10, 10]
+  centerline_rule:
+    type: line
+    from: [10, 20]
+    to: [50, 20]
+    meta:
+      role: centerline
+      strokeWidth: 8
   sample_point:
     type: point
     at: [70, 60]
@@ -246,6 +253,7 @@ views:
   await settings.getByRole('checkbox', { name: 'Show labels' }).check();
   await settings.getByRole('spinbutton', { name: 'Auxiliary text size' }).fill('18');
   await settings.getByRole('spinbutton', { name: 'Helper stroke' }).fill('4');
+  await settings.getByRole('combobox', { name: 'Line rendering' }).selectOption('Relative');
   await settings.locator('input[type="color"][aria-label="Linework color"]').evaluate((input) => {
     const colorInput = input as HTMLInputElement;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(colorInput, '#ff0000');
@@ -260,6 +268,7 @@ views:
   const annotation = page.locator('.canvas-overlay text').filter({ hasText: 'Panel note' }).first();
   const dimensionLines = page.locator('.canvas-overlay [data-overlay-object-id="width_dim"] line');
   const annotationLeader = page.locator('.canvas-overlay [data-overlay-object-id="note"] line');
+  const helperLine = page.locator('.svg-inner-wrapper #centerline_rule');
   const objectLabel = page.locator('.canvas-overlay text').filter({ hasText: 'sample_point' }).first();
   await expect(caption).toBeVisible();
   await expect(verticalCaption).toBeVisible();
@@ -267,6 +276,7 @@ views:
   await expect(annotation).toBeVisible();
   await expect(dimensionLines).toHaveCount(3);
   await expect(annotationLeader).toHaveCount(1);
+  await expect(helperLine).toHaveCount(1);
   await expect(objectLabel).toBeVisible();
   await expect(page.locator('.canvas-overlay [data-overlay-object-id="sample_point"] rect')).toHaveCount(0);
   await expect(caption).toHaveAttribute('data-screen-space-size', 'text');
@@ -301,6 +311,7 @@ views:
     const strokeWidth = Number.parseFloat(getComputedStyle(node).strokeWidth);
     return matrix ? strokeWidth * Math.hypot(matrix.a, matrix.b) : Number.NaN;
   });
+  const readConfiguredHelperLineWidth = () => helperLine.evaluate((node) => Number.parseFloat(getComputedStyle(node).strokeWidth));
   const labelTextSize = await objectLabel.evaluate((element) => {
     const bounds = element.getBoundingClientRect();
     return { width: bounds.width, height: bounds.height };
@@ -322,6 +333,7 @@ views:
     expect(await readScreenStrokeWidth(annotationLeader)).toBeCloseTo(4, 0);
   };
   await expectWorkOverlayStrokesAtConfiguredWidth();
+  expect(await readConfiguredHelperLineWidth()).toBeCloseTo(4, 0);
 
   await editor.fill(source.replace('scale: "1:4"', 'scale: "1:1"'));
   await expect(page.getByRole('status', { name: /^READY/ })).toBeVisible({ timeout: 20_000 });
@@ -331,6 +343,7 @@ views:
   await expect.poll(async () => Math.abs(await annotation.evaluate((element) => element.getBoundingClientRect().height) - annotationHeight)).toBeLessThan(1);
   await expect.poll(async () => Math.abs(await objectLabel.evaluate((element) => element.getBoundingClientRect().height) - labelHeight)).toBeLessThan(1);
   await expectWorkOverlayStrokesAtConfiguredWidth();
+  await expect.poll(readConfiguredHelperLineWidth).toBeCloseTo(4, 0);
 
   await page.getByRole('combobox', { name: 'Preview target' }).selectOption('view:detail');
   await expect.poll(async () => Math.abs(await readHeight() - initialHeight)).toBeLessThan(1);

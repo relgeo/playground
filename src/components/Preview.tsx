@@ -290,9 +290,10 @@ export function Preview({
       const baseStrokeWidth = Number(node.getAttribute('data-preview-stroke-width') ?? '0');
 
       const role = node.getAttribute('data-role');
-      const configuredWidth = isHelperRole(role) ? helperStrokeWidth : geometryStrokeWidth;
+      const helperRole = isHelperRole(role);
+      const configuredWidth = helperRole ? helperStrokeWidth : geometryStrokeWidth;
       let targetScreenPx = configuredWidth > 0 ? configuredWidth : 1;
-      if (previewLineMode === 'physical-relative' && source === 'explicit' && baseStrokeWidth > 0) {
+      if (!helperRole && previewLineMode === 'physical-relative' && source === 'explicit' && baseStrokeWidth > 0) {
         targetScreenPx = baseStrokeWidth * sceneUnitToCssPxAt100;
       }
 
