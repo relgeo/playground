@@ -1815,6 +1815,8 @@ function App() {
                 markerSize={displayPreferences.markerSize}
                 pointSize={displayPreferences.pointSize}
                 nonObjectTextSize={displayPreferences.nonObjectTextSize}
+                visualMode={displayPreferences.mode}
+                lineworkColor={displayPreferences.lineworkColor}
                 selectedObjectId={visibleSelectedObjectId}
                 relatedObjectIds={selectedRelatedObjectIds}
                 onSelectObject={handleSelectObject}

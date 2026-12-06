@@ -2,6 +2,7 @@ import { useCallback, useRef, useEffect, useLayoutEffect, useState, type Pointer
 import { applyTransformPipeline, getObjectBoundingBox, calculateBoundingBox } from '@relgeo/core';
 import type { ConstraintViolation, RelGeoError, ResolvedScene, ResolvedObject, ResolvedPath, ResolvedPolygon, ResolvedDimension, ResolvedAnnotation, ResolvedTransform } from '@relgeo/core';
 import type { DragState, OverlayConfig, PreviewLineMode } from '../types';
+import type { PlaygroundMode } from '../display-policy';
 import { ICONS } from './Icons';
 import {
   getPreviewStageHint,
@@ -68,6 +69,8 @@ interface PreviewProps {
   markerSize?: number;
   pointSize?: number;
   nonObjectTextSize?: number;
+  visualMode?: PlaygroundMode;
+  lineworkColor?: string;
   selectedObjectId?: string | null;
   relatedObjectIds?: string[];
   onSelectObject?: (objectId: string | null) => void;
@@ -115,6 +118,8 @@ export function Preview({
   markerSize = 5,
   pointSize = 8,
   nonObjectTextSize = 12,
+  visualMode = 'RenderedView',
+  lineworkColor = '#1f2937',
   selectedObjectId = null,
   relatedObjectIds = [],
   onSelectObject,
@@ -299,7 +304,7 @@ export function Preview({
     const syncPointScreenSize = () => {
       frame = 0;
       const screenSpaceElements = Array.from(stage.querySelectorAll<SVGGraphicsElement>(
-        '.svg-inner-wrapper [data-role="point"], .svg-inner-wrapper [data-screen-space-size]',
+        '[data-role="point"], [data-screen-space-size]',
       ));
 
       for (const screenSpaceElement of screenSpaceElements) {
@@ -363,7 +368,7 @@ export function Preview({
       if (frame) window.cancelAnimationFrame(frame);
       observer?.disconnect();
     };
-  }, [isPrintMode, pointSize, selectedSheetId, svgContent, zoom]);
+  }, [isPrintMode, lineworkColor, nonObjectTextSize, pointSize, resolvedData, selectedSheetId, svgContent, visualMode, zoom]);
 
   useEffect(() => {
     if (!selectedObjectId || !stageRef.current || !svgContent) return;
@@ -566,6 +571,7 @@ export function Preview({
     // into scene units so they remain visually stable on screen.
     const s = screenScale.sceneUnitsPerPx;
     const auxiliaryTextSizePx = nonObjectTextSize * (96 / 72);
+    const objectLabelPaddingPx = auxiliaryTextSizePx * 0.45;
 
     const parentMap = new Map<string, string>();
     if (rData.objects) {
@@ -587,7 +593,9 @@ export function Preview({
             // Pass parentMap to getBoundingBox so it uses the world-space bounding box
             const bbox = getBoundingBox(id, obj, parentMap);
             const labelPos = getAbsoluteLabelPosition(id, obj, objectsMap, parentMap);
-            
+            const objectLabelWidth = id.length * auxiliaryTextSizePx * 0.62 + objectLabelPaddingPx * 2;
+            const objectLabelHeight = auxiliaryTextSizePx * 1.45;
+
             return (
               <g key={id} data-overlay-object-id={id}>
                 {/* Bounding box layer */}
@@ -724,7 +732,7 @@ export function Preview({
 
                 {/* Text labels layer */}
                 {overlay.showLabels && labelPos && (
-                  <g 
+                  <g
                     transform={`translate(${labelPos.x}, ${labelPos.y})${rData.orientation === 'y-up' ? ' scale(1, -1)' : ''} scale(${s})`}
                     className="overlay-interactive"
                     onPointerDown={(event) => {
@@ -733,24 +741,26 @@ export function Preview({
                     }}
                   >
                     <rect
-                      x={-(id.length * 1.2 + 2)}
-                      y={-3.2}
-                      width={id.length * 2.4 + 4}
-                      height={4}
-                      rx="1"
-                      fill={selectedObjectId === id ? 'var(--brand)' : isRelated ? 'var(--accent)' : 'var(--ink)'}
-                      stroke={selectedObjectId === id || isRelated ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 255, 255, 0.2)'}
-                      strokeWidth={0.3}
+                      x={-objectLabelWidth / 2}
+                      y={-auxiliaryTextSizePx * 1.08}
+                      width={objectLabelWidth}
+                      height={objectLabelHeight}
+                      rx={auxiliaryTextSizePx * 0.2}
+                      fill={visualMode === 'Linework' ? 'var(--surface)' : selectedObjectId === id ? 'var(--brand)' : isRelated ? 'var(--accent)' : 'var(--ink)'}
+                      stroke={selectedObjectId === id ? 'var(--brand)' : isRelated ? 'var(--accent)' : visualMode === 'Linework' ? lineworkColor : 'rgba(255, 255, 255, 0.2)'}
+                      strokeWidth={auxiliaryTextSizePx * 0.04}
                       opacity={selectedObjectId === id || isRelated ? '0.9' : '0.75'}
+                      data-screen-space-size="text"
                     />
                     <text
                       x={0}
-                      y={-0.3}
+                      y={0}
                       fontSize={auxiliaryTextSizePx}
                       fontFamily="var(--font-mono)"
-                      fill="white"
+                      fill={visualMode === 'Linework' ? lineworkColor : 'white'}
                       fontWeight="600"
                       textAnchor="middle"
+                      data-screen-space-size="text"
                     >
                       {id}
                     </text>
@@ -785,7 +795,7 @@ export function Preview({
                         const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
                         
                         return (
-                          <g stroke="var(--brand)" fill="var(--brand)" strokeWidth={0.5 * s}>
+                          <g stroke={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} fill={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} strokeWidth={0.5 * s}>
                             <line x1={from.x} y1={from.y} x2={p1.x + nx * 2 * s} y2={p1.y + ny * 2 * s} strokeWidth={0.25 * s} strokeDasharray={`${s},${s}`} />
                             <line x1={to.x} y1={to.y} x2={p2.x + nx * 2 * s} y2={p2.y + ny * 2 * s} strokeWidth={0.25 * s} strokeDasharray={`${s},${s}`} />
                             <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} />
@@ -798,10 +808,11 @@ export function Preview({
                                 fontSize={auxiliaryTextSizePx}
                                 fontFamily="var(--font-mono)"
                                 fontWeight="600"
-                                fill="var(--brand)"
+                                fill={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'}
                                 stroke="var(--panel-strong)"
                                 strokeWidth="0.8"
                                 paintOrder="stroke"
+                                data-screen-space-size="text"
                               >
                                 {dim.text}
                               </text>
@@ -831,13 +842,13 @@ export function Preview({
                         const elbowX = textX + 15 * s;
 
                         return (
-                          <g stroke="var(--brand)" fill="var(--brand)" strokeWidth={0.5 * s}>
+                          <g stroke={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} fill={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} strokeWidth={0.5 * s}>
                             <line x1={dim.kind === 'radius' ? cx : cx - r * ux} y1={dim.kind === 'radius' ? cy : cy - r * uy} x2={px} y2={py} />
                             <circle cx={px} cy={py} r={0.8 * s} />
                             {dim.kind === 'diameter' && <circle cx={cx - r * ux} cy={cy - r * uy} r={0.8 * s} />}
                             <path d={`M ${px} ${py} L ${textX} ${textY} L ${elbowX} ${textY}`} fill="none" strokeWidth={0.5 * s} />
                             <g transform={`translate(${elbowX + 2*s}, ${textY})${rData.orientation === 'y-up' ? ' scale(1, -1)' : ''} scale(${s})`}>
-                              <text x={0} y={0} textAnchor="start" alignmentBaseline="middle" fontSize={auxiliaryTextSizePx} fontFamily="var(--font-mono)" fontWeight="600" fill="var(--brand)" stroke="var(--panel-strong)" strokeWidth="0.8" paintOrder="stroke">{dim.text}</text>
+                              <text x={0} y={0} textAnchor="start" alignmentBaseline="middle" fontSize={auxiliaryTextSizePx} fontFamily="var(--font-mono)" fontWeight="600" fill={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} stroke="var(--panel-strong)" strokeWidth="0.8" paintOrder="stroke" data-screen-space-size="text">{dim.text}</text>
                             </g>
                           </g>
                         );
@@ -857,7 +868,7 @@ export function Preview({
                       const { from, to } = ann.leader;
                       
                       return (
-                        <g stroke="var(--accent)" fill="var(--accent)" strokeWidth={0.5 * s}>
+                        <g stroke={visualMode === 'Linework' ? lineworkColor : 'var(--accent)'} fill={visualMode === 'Linework' ? lineworkColor : 'var(--accent)'} strokeWidth={0.5 * s}>
                           <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
                           <circle cx={from.x} cy={from.y} r={0.8 * s} />
                           <g transform={`translate(${to.x}, ${to.y})${rData.orientation === 'y-up' ? ' scale(1, -1)' : ''} scale(${s})`}>
@@ -869,10 +880,11 @@ export function Preview({
                               fontSize={auxiliaryTextSizePx}
                               fontFamily="var(--font-sans)"
                               fontWeight="600"
-                              fill="var(--accent)"
+                              fill={visualMode === 'Linework' ? lineworkColor : 'var(--accent)'}
                               stroke="var(--panel-strong)"
                               strokeWidth="0.8"
                               paintOrder="stroke"
+                              data-screen-space-size="text"
                             >
                               {ann.text}
                             </text>

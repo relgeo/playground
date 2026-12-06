@@ -147,3 +147,113 @@ views:
     return Math.abs(after - before);
   }).toBeLessThan(0.75);
 });
+
+test('keeps dimension captions at the configured size and linework color across scale and zoom', async ({ page }) => {
+  await openPlayground(page);
+  const editor = page.getByRole('textbox', { name: 'RelGeo DSL source editor' });
+  const source = `version: 0.5
+scene:
+  scale: "1:4"
+meta:
+  name: Dimension screen-size test
+objects:
+  panel:
+    type: rect
+    size: [40, 30]
+    place:
+      topLeft: [10, 10]
+  sample_point:
+    type: point
+    at: [70, 60]
+  width_dim:
+    type: dimension
+    kind: linear
+    from: panel.bottomLeft
+    to: panel.bottomRight
+    offset: 15
+    text: "40 mm"
+  note:
+    type: annotation
+    text: "Panel note"
+    target: panel
+    leader:
+      from: [50, 10]
+      to: [70, 10]
+views:
+  detail:
+    target: panel
+    scale: "1:2"
+`;
+  await editor.fill(source);
+  await expect(page.getByRole('status', { name: /^READY/ })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('combobox', { name: 'Visual mode' }).selectOption('Linework');
+
+  const settings = page.locator('.preview-display-settings');
+  await settings.locator('summary').click();
+  await settings.getByRole('tab', { name: 'Linework' }).click();
+  await settings.getByRole('checkbox', { name: 'Show labels' }).check();
+  await settings.getByRole('spinbutton', { name: 'Auxiliary text size' }).fill('18');
+  await settings.locator('input[type="color"][aria-label="Linework color"]').evaluate((input) => {
+    const colorInput = input as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(colorInput, '#ff0000');
+    colorInput.dispatchEvent(new Event('input', { bubbles: true }));
+    colorInput.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await settings.locator('summary').click();
+
+  const caption = page.locator('.canvas-overlay text').filter({ hasText: '40 mm' }).first();
+  const annotation = page.locator('.canvas-overlay text').filter({ hasText: 'Panel note' }).first();
+  const objectLabel = page.locator('.canvas-overlay text').filter({ hasText: 'sample_point' }).first();
+  const objectLabelBackground = page.locator('.canvas-overlay [data-overlay-object-id="sample_point"] rect[data-screen-space-size="text"]');
+  await expect(caption).toBeVisible();
+  await expect(annotation).toBeVisible();
+  await expect(objectLabel).toBeVisible();
+  await expect(objectLabelBackground).toBeVisible();
+  await expect(caption).toHaveAttribute('data-screen-space-size', 'text');
+  await expect(annotation).toHaveAttribute('data-screen-space-size', 'text');
+  await expect(objectLabel).toHaveAttribute('data-screen-space-size', 'text');
+  await expect(caption).toHaveAttribute('fill', '#ff0000');
+  await expect(annotation).toHaveAttribute('fill', '#ff0000');
+  await expect(objectLabel).toHaveAttribute('fill', '#ff0000');
+  await expect(caption).toHaveAttribute('font-size', '24');
+  await expect(annotation).toHaveAttribute('font-size', '24');
+  await expect(objectLabel).toHaveAttribute('font-size', '24');
+  const readHeight = () => caption.evaluate((element) => element.getBoundingClientRect().height);
+  const initialHeight = await readHeight();
+  const annotationHeight = await annotation.evaluate((element) => element.getBoundingClientRect().height);
+  const labelHeight = await objectLabel.evaluate((element) => element.getBoundingClientRect().height);
+  const labelBackgroundSize = await objectLabelBackground.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    return { width: bounds.width, height: bounds.height };
+  });
+  const labelTextSize = await objectLabel.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    return { width: bounds.width, height: bounds.height };
+  });
+  expect(initialHeight).toBeGreaterThan(20);
+  expect(initialHeight).toBeLessThan(32);
+  expect(annotationHeight).toBeGreaterThan(20);
+  expect(annotationHeight).toBeLessThan(32);
+  expect(labelTextSize.height).toBeGreaterThan(20);
+  expect(labelTextSize.height).toBeLessThan(32);
+  expect(labelBackgroundSize.width).toBeGreaterThan(labelTextSize.width);
+  expect(labelBackgroundSize.height).toBeGreaterThan(labelTextSize.height);
+
+  await editor.fill(source.replace('scale: "1:4"', 'scale: "1:1"'));
+  await expect(page.getByRole('status', { name: /^READY/ })).toBeVisible({ timeout: 20_000 });
+  await expect.poll(async () => Math.abs(await readHeight() - initialHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await annotation.evaluate((element) => element.getBoundingClientRect().height) - annotationHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await objectLabel.evaluate((element) => element.getBoundingClientRect().height) - labelHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await objectLabelBackground.evaluate((element) => element.getBoundingClientRect().height) - labelBackgroundSize.height)).toBeLessThan(1);
+
+  await page.getByRole('combobox', { name: 'Preview target' }).selectOption('view:detail');
+  await expect.poll(async () => Math.abs(await readHeight() - initialHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await annotation.evaluate((element) => element.getBoundingClientRect().height) - annotationHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await objectLabel.evaluate((element) => element.getBoundingClientRect().height) - labelHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await objectLabelBackground.evaluate((element) => element.getBoundingClientRect().height) - labelBackgroundSize.height)).toBeLessThan(1);
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(async () => Math.abs(await readHeight() - initialHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await annotation.evaluate((element) => element.getBoundingClientRect().height) - annotationHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await objectLabel.evaluate((element) => element.getBoundingClientRect().height) - labelHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await objectLabelBackground.evaluate((element) => element.getBoundingClientRect().height) - labelBackgroundSize.height)).toBeLessThan(1);
+});
