@@ -199,33 +199,33 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
           )}
           {selectedMode === 'RenderedView' && (
             <fieldset className="preview-display-settings-section preview-export-style-settings">
-              <legend>SVG export defaults</legend>
-              <p>Used when an object does not define its own style. These settings are used by SVG export.</p>
+              <legend>RenderedView style</legend>
+              <p>Used by the RenderedView preview and SVG export when the DSL does not define a value.</p>
               <div className="preview-display-settings-grid">
                 <label className="preview-display-setting">
-                  <span>Default stroke</span>
-                  <input type="text" aria-label="SVG default stroke" placeholder="Use object style" value={settings.exportStyle.stroke ?? ''} onChange={(event) => event.target.value ? updateExportStyle('stroke', event.target.value) : clearExportStyle('stroke')} />
+                  <span>Stroke</span>
+                  <input type="text" aria-label="RenderedView stroke" placeholder="Use DSL/default" value={settings.exportStyle.stroke ?? ''} onChange={(event) => event.target.value ? updateExportStyle('stroke', event.target.value) : clearExportStyle('stroke')} />
                 </label>
                 <label className="preview-display-setting">
-                  <span>Default fill</span>
-                  <input type="text" aria-label="SVG default fill" placeholder="Use object style" value={settings.exportStyle.fill ?? ''} onChange={(event) => event.target.value ? updateExportStyle('fill', event.target.value) : clearExportStyle('fill')} />
+                  <span>Fill</span>
+                  <input type="text" aria-label="RenderedView fill" placeholder="Use DSL/default" value={settings.exportStyle.fill ?? ''} onChange={(event) => event.target.value ? updateExportStyle('fill', event.target.value) : clearExportStyle('fill')} />
                 </label>
                 <label className="preview-display-setting">
                   <span>Opacity</span>
-                  <input type="number" aria-label="SVG default opacity" min="0" max="1" step="0.05" placeholder="—" value={settings.exportStyle.opacity ?? ''} onChange={(event) => updateNumericExportStyle('opacity', event.target.value, 0, 1)} />
+                  <input type="number" aria-label="RenderedView opacity" min="0" max="1" step="0.05" placeholder="Use DSL/default" value={settings.exportStyle.opacity ?? ''} onChange={(event) => updateNumericExportStyle('opacity', event.target.value, 0, 1)} />
                 </label>
                 <label className="preview-display-setting">
-                  <span>Stroke width</span>
-                  <input type="number" aria-label="SVG default stroke width" min="0.01" step="0.1" placeholder="Use object style" value={settings.exportStyle.strokeWidth ?? ''} onChange={(event) => updateNumericExportStyle('strokeWidth', event.target.value, 0.01)} />
+                  <span>Stroke width (scene unit)</span>
+                  <input type="number" aria-label="RenderedView stroke width" min="0.01" step="0.1" placeholder="Use DSL/default" value={settings.exportStyle.strokeWidth ?? ''} onChange={(event) => updateNumericExportStyle('strokeWidth', event.target.value, 0.01)} />
                 </label>
                 <label className="preview-display-setting">
                   <span>Dash pattern</span>
-                  <input type="text" aria-label="SVG default dash pattern" placeholder="Use object style" value={settings.exportStyle.dash ?? ''} onChange={(event) => event.target.value ? updateExportStyle('dash', event.target.value) : clearExportStyle('dash')} />
+                  <input type="text" aria-label="RenderedView dash pattern" placeholder="Use DSL/default" value={settings.exportStyle.dash ?? ''} onChange={(event) => event.target.value ? updateExportStyle('dash', event.target.value) : clearExportStyle('dash')} />
                 </label>
                 <label className="preview-display-setting">
                   <span>Font size</span>
                   <span className="preview-display-number-input">
-                    <input type="number" aria-label="SVG default font size" min="0.01" step="0.5" placeholder="Use object style" value={settings.exportStyle.fontSize ?? ''} onChange={(event) => updateNumericExportStyle('fontSize', event.target.value, 0.01)} />
+                    <input type="number" aria-label="RenderedView font size" min="0.01" step="0.5" placeholder="Use DSL/default" value={settings.exportStyle.fontSize ?? ''} onChange={(event) => updateNumericExportStyle('fontSize', event.target.value, 0.01)} />
                     <span className="preview-display-unit" aria-hidden="true">pt</span>
                   </span>
                 </label>

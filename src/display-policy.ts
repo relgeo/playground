@@ -330,10 +330,23 @@ export function toPreviewConfig(preferences: DisplayPreferences): PreviewConfig 
     target: targetConfig(preferences.target),
     screenSpace: screenSpaceConfig(preferences),
     visibility: visibilityConfig(preferences),
+    ...(preferences.mode === 'RenderedView'
+      ? { renderedStyle: renderedStyleConfig(preferences.modes.RenderedView.exportStyle) }
+      : {}),
     linework: {
       color: preferences.lineworkColor,
       fillOpacity: preferences.lineworkFillOpacity,
     },
+  };
+}
+
+function renderedStyleConfig(
+  style: DisplayModePreferences['exportStyle'],
+): NonNullable<PreviewConfig['renderedStyle']> | undefined {
+  if (!Object.keys(style).length) return undefined;
+  return {
+    ...style,
+    ...(style.fontSize !== undefined ? { fontSize: style.fontSize * (96 / 72) } : {}),
   };
 }
 
@@ -349,14 +362,7 @@ export function toExportConfig(
   const roles = { ...renderedMode.documentRoles };
   roles.dimension ??= true;
   roles.annotation ??= true;
-  const exportStyle = Object.keys(renderedMode.exportStyle).length
-    ? {
-      ...renderedMode.exportStyle,
-      ...(renderedMode.exportStyle.fontSize !== undefined
-        ? { fontSize: renderedMode.exportStyle.fontSize * (96 / 72) }
-        : {}),
-    }
-    : undefined;
+  const exportStyle = renderedStyleConfig(renderedMode.exportStyle);
   return {
     format: 'svg',
     target: targetConfig(preferences.target),
