@@ -52,7 +52,7 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
   };
 
   const updateNumericExportStyle = (
-    key: 'opacity' | 'strokeWidth' | 'fontSize',
+    key: 'opacity' | 'strokeWidth' | 'helperStrokeWidth' | 'pointDiameter' | 'arrowheadSize' | 'markerSize' | 'fontSize',
     rawValue: string,
     min: number,
     max = Number.POSITIVE_INFINITY,
@@ -201,6 +201,7 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
             <fieldset className="preview-display-settings-section preview-export-style-settings">
               <legend>RenderedView style</legend>
               <p>Used by the RenderedView preview and SVG export when the DSL does not define a value.</p>
+              <p>Sizes are physical millimeters; font size is points. Point diameter sizes round point shapes, while marker size sizes plus/cross point shapes.</p>
               <div className="preview-display-settings-grid">
                 <label className="preview-display-setting">
                   <span>Stroke</span>
@@ -215,8 +216,39 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
                   <input type="number" aria-label="RenderedView opacity" min="0" max="1" step="0.05" placeholder="Use DSL/default" value={settings.exportStyle.opacity ?? ''} onChange={(event) => updateNumericExportStyle('opacity', event.target.value, 0, 1)} />
                 </label>
                 <label className="preview-display-setting">
-                  <span>Stroke width (scene unit)</span>
-                  <input type="number" aria-label="RenderedView stroke width" min="0.01" step="0.1" placeholder="Use DSL/default" value={settings.exportStyle.strokeWidth ?? ''} onChange={(event) => updateNumericExportStyle('strokeWidth', event.target.value, 0.01)} />
+                  <span>Stroke width</span>
+                  <span className="preview-display-number-input">
+                    <input type="number" aria-label="RenderedView stroke width" min="0.01" step="0.1" placeholder="Use DSL/default" value={settings.exportStyle.strokeWidth ?? ''} onChange={(event) => updateNumericExportStyle('strokeWidth', event.target.value, 0.01)} />
+                    <span className="preview-display-unit" aria-hidden="true">mm</span>
+                  </span>
+                </label>
+                <label className="preview-display-setting">
+                  <span>Helper stroke</span>
+                  <span className="preview-display-number-input">
+                    <input type="number" aria-label="RenderedView helper stroke" min="0.01" step="0.1" placeholder="Use DSL/default" value={settings.exportStyle.helperStrokeWidth ?? ''} onChange={(event) => updateNumericExportStyle('helperStrokeWidth', event.target.value, 0.01)} />
+                    <span className="preview-display-unit" aria-hidden="true">mm</span>
+                  </span>
+                </label>
+                <label className="preview-display-setting">
+                  <span>Point diameter</span>
+                  <span className="preview-display-number-input">
+                    <input type="number" aria-label="RenderedView point diameter" min="0.01" step="0.1" placeholder="Use DSL/default" value={settings.exportStyle.pointDiameter ?? ''} onChange={(event) => updateNumericExportStyle('pointDiameter', event.target.value, 0.01)} />
+                    <span className="preview-display-unit" aria-hidden="true">mm</span>
+                  </span>
+                </label>
+                <label className="preview-display-setting">
+                  <span>Arrowhead size</span>
+                  <span className="preview-display-number-input">
+                    <input type="number" aria-label="RenderedView arrowhead size" min="0.01" step="0.1" placeholder="Use DSL/default" value={settings.exportStyle.arrowheadSize ?? ''} onChange={(event) => updateNumericExportStyle('arrowheadSize', event.target.value, 0.01)} />
+                    <span className="preview-display-unit" aria-hidden="true">mm</span>
+                  </span>
+                </label>
+                <label className="preview-display-setting">
+                  <span>Marker size</span>
+                  <span className="preview-display-number-input">
+                    <input type="number" aria-label="RenderedView marker size" min="0.01" step="0.1" placeholder="Use DSL/default" value={settings.exportStyle.markerSize ?? ''} onChange={(event) => updateNumericExportStyle('markerSize', event.target.value, 0.01)} />
+                    <span className="preview-display-unit" aria-hidden="true">mm</span>
+                  </span>
                 </label>
                 <label className="preview-display-setting">
                   <span>Dash pattern</span>

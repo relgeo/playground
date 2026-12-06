@@ -39,6 +39,10 @@ export interface DisplayModePreferences {
     fill?: string;
     opacity?: number;
     strokeWidth?: number;
+    helperStrokeWidth?: number;
+    pointDiameter?: number;
+    arrowheadSize?: number;
+    markerSize?: number;
     dash?: string;
     fontSize?: number;
   };
@@ -169,6 +173,10 @@ function normalizeExportStyle(value: unknown): DisplayModePreferences['exportSty
   if (typeof value.fill === 'string' && value.fill.trim()) style.fill = value.fill.trim();
   if (typeof value.opacity === 'number' && Number.isFinite(value.opacity) && value.opacity >= 0 && value.opacity <= 1) style.opacity = value.opacity;
   if (typeof value.strokeWidth === 'number' && Number.isFinite(value.strokeWidth) && value.strokeWidth > 0) style.strokeWidth = value.strokeWidth;
+  for (const key of ['helperStrokeWidth', 'pointDiameter', 'arrowheadSize', 'markerSize'] as const) {
+    const candidate = value[key];
+    if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0) style[key] = candidate;
+  }
   if (typeof value.dash === 'string') style.dash = value.dash;
   if (typeof value.fontSize === 'number' && Number.isFinite(value.fontSize) && value.fontSize > 0) style.fontSize = value.fontSize;
   return style;
