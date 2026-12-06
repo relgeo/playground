@@ -497,7 +497,7 @@ export function Preview({
 
     if (obj.type === 'point') {
       if (typeof obj.x !== 'number' || typeof obj.y !== 'number') return null;
-      return { x: obj.x, y: obj.y - 8 };
+      return { x: obj.x, y: obj.y };
     }
     if (obj.type === 'circle' || obj.type === 'rect' || obj.type === 'arc') {
       if (!obj.center || typeof obj.center.x !== 'number' || typeof obj.center.y !== 'number') return null;
@@ -505,17 +505,17 @@ export function Preview({
     }
     if (obj.type === 'line') {
       if (!obj.start || !obj.end || typeof obj.start.x !== 'number' || typeof obj.start.y !== 'number' || typeof obj.end.x !== 'number' || typeof obj.end.y !== 'number') return null;
-      return { x: (obj.start.x + obj.end.x) / 2, y: (obj.start.y + obj.end.y) / 2 - 6 };
+      return { x: (obj.start.x + obj.end.x) / 2, y: (obj.start.y + obj.end.y) / 2 };
     }
     if (obj.type === 'path' || obj.type === 'polygon') {
       if (obj.segments && obj.segments.length > 0 && obj.segments[0] && typeof obj.segments[0].x2 === 'number' && typeof obj.segments[0].y2 === 'number') {
-        return { x: obj.segments[0].x2, y: obj.segments[0].y2 - 10 };
+        return { x: obj.segments[0].x2, y: obj.segments[0].y2 };
       }
     }
     return null;
   };
 
-  const getAbsoluteLabelPosition = (id: string, obj: ResolvedObject, objectsMap: Record<string, ResolvedObject>, parentMap: Map<string, string>) => {
+  const getAbsoluteLabelPosition = (id: string, obj: ResolvedObject, objectsMap: Record<string, ResolvedObject>, parentMap: Map<string, string>, gapSceneUnits: number, orientationSign: number) => {
     const localPos = getLabelPosition(obj);
     if (!localPos) return null;
     
@@ -529,8 +529,10 @@ export function Preview({
       currentId = parentMap.get(currentId);
     }
     
-    if (accumulated.length === 0) return localPos;
-    return applyTransformPipeline(localPos, accumulated);
+    const absolutePos = accumulated.length === 0
+      ? localPos
+      : applyTransformPipeline(localPos, accumulated);
+    return { x: absolutePos.x, y: absolutePos.y - gapSceneUnits * orientationSign };
   };
 
   const getObjectAnchors = (obj: ResolvedObject): Record<string, { x: number, y: number }> => {
@@ -601,7 +603,15 @@ export function Preview({
 
             // Pass parentMap to getBoundingBox so it uses the world-space bounding box
             const bbox = getBoundingBox(id, obj, parentMap);
-            const labelPos = getAbsoluteLabelPosition(id, obj, objectsMap, parentMap);
+            // Convert the 5 CSS-pixel label gap back into pre-presentation scene
+            // units. The outer presentation transform applies scene.scaleFactor,
+            // so compensate for it here. Apply the gap after object transforms so
+            // zoom, scene scale, and object scale don't change its screen spacing.
+            const labelGapSceneUnits = ['point', 'line', 'path', 'polygon'].includes(obj.type)
+              ? (5 * s) / Math.max(rData.scaleFactor ?? 1, 0.0001)
+              : 0;
+            const orientationSign = rData.orientation === 'y-up' ? -1 : 1;
+            const labelPos = getAbsoluteLabelPosition(id, obj, objectsMap, parentMap, labelGapSceneUnits, orientationSign);
 
             return (
               <g key={id} data-overlay-object-id={id}>
