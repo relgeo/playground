@@ -277,7 +277,12 @@ export function Preview({
 
     const sceneUnitToCssPxAt100 = screenScale.pxPerSceneUnit;
     const isHelperRole = (role: string | null) => (
-      role === 'construction' || role === 'guide' || role === 'centerline' || role === 'hidden'
+      role === 'construction'
+      || role === 'guide'
+      || role === 'centerline'
+      || role === 'hidden'
+      || role === 'dimension'
+      || role === 'annotation'
     );
 
     for (const node of strokeNodes) {
@@ -579,9 +584,11 @@ export function Preview({
     const screenScale = computePreviewScreenScale(logicalFrame, physicalFrame, zoom);
     if (!screenScale) return null;
 
-    // Overlay primitives are authored in "screen-ish" units and then converted back
-    // into scene units so they remain visually stable on screen.
-    const s = screenScale.sceneUnitsPerPx;
+    // Overlay primitives are authored in screen pixels and converted to scene
+    // units. The presentation transform applies scene.scaleFactor afterward, so
+    // include its inverse here to keep strokes and markers stable on screen.
+    const sceneScaleFactor = Math.max(rData.scaleFactor ?? 1, 0.0001);
+    const s = screenScale.sceneUnitsPerPx / sceneScaleFactor;
     const auxiliaryTextSizePx = nonObjectTextSize * (96 / 72);
 
     const parentMap = new Map<string, string>();
@@ -608,7 +615,7 @@ export function Preview({
             // so compensate for it here. Apply the gap after object transforms so
             // zoom, scene scale, and object scale don't change its screen spacing.
             const labelGapSceneUnits = ['point', 'line', 'path', 'polygon'].includes(obj.type)
-              ? (5 * s) / Math.max(rData.scaleFactor ?? 1, 0.0001)
+              ? 5 * s
               : 0;
             const orientationSign = rData.orientation === 'y-up' ? -1 : 1;
             const labelPos = getAbsoluteLabelPosition(id, obj, objectsMap, parentMap, labelGapSceneUnits, orientationSign);
@@ -800,9 +807,9 @@ export function Preview({
                         const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
                         
                         return (
-                          <g stroke={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} fill={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} strokeWidth={0.5 * s}>
-                            <line x1={from.x} y1={from.y} x2={p1.x + nx * 2 * s} y2={p1.y + ny * 2 * s} strokeWidth={0.25 * s} strokeDasharray={`${s},${s}`} />
-                            <line x1={to.x} y1={to.y} x2={p2.x + nx * 2 * s} y2={p2.y + ny * 2 * s} strokeWidth={0.25 * s} strokeDasharray={`${s},${s}`} />
+                          <g stroke={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} fill={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} strokeWidth={helperStrokeWidth * s}>
+                            <line x1={from.x} y1={from.y} x2={p1.x + nx * 2 * s} y2={p1.y + ny * 2 * s} strokeDasharray={`${s},${s}`} />
+                            <line x1={to.x} y1={to.y} x2={p2.x + nx * 2 * s} y2={p2.y + ny * 2 * s} strokeDasharray={`${s},${s}`} />
                             <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} />
                             <circle cx={p1.x} cy={p1.y} r={0.8 * s} />
                             <circle cx={p2.x} cy={p2.y} r={0.8 * s} />
@@ -847,11 +854,11 @@ export function Preview({
                         const elbowX = textX + 15 * s;
 
                         return (
-                          <g stroke={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} fill={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} strokeWidth={0.5 * s}>
+                          <g stroke={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} fill={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} strokeWidth={helperStrokeWidth * s}>
                             <line x1={dim.kind === 'radius' ? cx : cx - r * ux} y1={dim.kind === 'radius' ? cy : cy - r * uy} x2={px} y2={py} />
                             <circle cx={px} cy={py} r={0.8 * s} />
                             {dim.kind === 'diameter' && <circle cx={cx - r * ux} cy={cy - r * uy} r={0.8 * s} />}
-                            <path d={`M ${px} ${py} L ${textX} ${textY} L ${elbowX} ${textY}`} fill="none" strokeWidth={0.5 * s} />
+                            <path d={`M ${px} ${py} L ${textX} ${textY} L ${elbowX} ${textY}`} fill="none" />
                             <g transform={`translate(${elbowX + 2*s}, ${textY})${rData.orientation === 'y-up' ? ' scale(1, -1)' : ''} scale(${s})`}>
                               <text x={0} y={0} textAnchor="start" alignmentBaseline="middle" fontSize={auxiliaryTextSizePx} fontFamily="var(--font-mono)" fontWeight="600" fill={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} stroke="var(--panel-strong)" strokeWidth="0.8" paintOrder="stroke" data-screen-space-size="text">{dim.text}</text>
                             </g>
@@ -873,7 +880,7 @@ export function Preview({
                       const { from, to } = ann.leader;
                       
                       return (
-                        <g stroke={visualMode === 'Linework' ? lineworkColor : 'var(--accent)'} fill={visualMode === 'Linework' ? lineworkColor : 'var(--accent)'} strokeWidth={0.5 * s}>
+                        <g stroke={visualMode === 'Linework' ? lineworkColor : 'var(--accent)'} fill={visualMode === 'Linework' ? lineworkColor : 'var(--accent)'} strokeWidth={helperStrokeWidth * s}>
                           <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
                           <circle cx={from.x} cy={from.y} r={0.8 * s} />
                           <g transform={`translate(${to.x}, ${to.y})${rData.orientation === 'y-up' ? ' scale(1, -1)' : ''} scale(${s})`}>
