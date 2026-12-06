@@ -143,7 +143,7 @@ objects:
   await expect(page.locator('.canvas-overlay')).toHaveCount(0);
   await expect(page.locator('.svg-wrapper')).toHaveClass(/grid-hidden/);
 
-  const exportStroke = settings.getByRole('textbox', { name: 'SVG default stroke' });
+  const exportStroke = settings.getByRole('textbox', { name: 'RenderedView stroke' });
   await exportStroke.fill('#ff0000');
   await settings.getByRole('checkbox', { name: 'Show dimension', exact: true }).uncheck();
   await expect(page.locator('.svg-inner-wrapper #width_dim')).toHaveCount(0);
