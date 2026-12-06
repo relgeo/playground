@@ -12,6 +12,7 @@ interface PreviewDisplaySettingsProps {
 
 const DISPLAY_MODES: PlaygroundMode[] = ['Linework', 'ShadedView', 'RenderedView'];
 const DISPLAY_ROLES = ['point', ...TECHNICAL_ROLES] as const;
+const WORK_PREVIEW_OVERLAY_ROLES = new Set(['dimension', 'annotation']);
 const NUMBER_SETTINGS = [
   ['geometryStrokeWidth', 'Geometry stroke', 0.5, 12, 0.5, 'px'],
   ['helperStrokeWidth', 'Helper stroke', 0.5, 12, 0.5, 'px'],
@@ -25,6 +26,9 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
   const [selectedModeOverride, setSelectedModeOverride] = useState<PlaygroundMode | null>(null);
   const selectedMode = selectedModeOverride ?? activeMode;
   const settings = modes[selectedMode];
+  const visibleRoles = selectedMode === 'RenderedView'
+    ? DISPLAY_ROLES
+    : DISPLAY_ROLES.filter((role) => !WORK_PREVIEW_OVERLAY_ROLES.has(role));
 
   const updateRole = (role: string, visible: boolean) => {
     onModeChange(selectedMode, { documentRoles: { ...settings.documentRoles, [role]: visible } });
@@ -98,7 +102,7 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
           <fieldset className="preview-display-settings-section">
             <legend>Object roles</legend>
             <div className="preview-display-check-grid">
-              {DISPLAY_ROLES.map((role) => (
+              {visibleRoles.map((role) => (
                 <label key={role} className="preview-display-check">
                   <input
                     type="checkbox"
@@ -112,6 +116,7 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
             </div>
           </fieldset>
 
+          {selectedMode !== 'RenderedView' && (
           <fieldset className="preview-display-settings-section">
             <legend>Editor preview overlays</legend>
             <div className="preview-display-check-grid">
@@ -120,8 +125,8 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
                 <span>Indices</span>
               </label>
               <label className="preview-display-check">
-                <input type="checkbox" aria-label="Show anchors" checked={settings.overlays.anchors} onChange={(event) => updateOverlay('anchors', event.target.checked)} />
-                <span>Anchors</span>
+                <input type="checkbox" aria-label="Show anchor points" checked={settings.overlays.anchors} onChange={(event) => updateOverlay('anchors', event.target.checked)} />
+                <span>Anchor points</span>
               </label>
               <label className="preview-display-check">
                 <input type="checkbox" aria-label="Show bounding boxes" checked={settings.overlays.bounds} onChange={(event) => updateOverlay('bounds', event.target.checked)} />
@@ -145,6 +150,7 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
               </label>
             </div>
           </fieldset>
+          )}
 
           {selectedMode !== 'RenderedView' && (
             <fieldset className="preview-display-settings-section">
@@ -185,10 +191,6 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
               <legend>Linework style</legend>
               <div className="preview-display-settings-grid">
                 <label className="preview-display-setting">
-                  <span>Color</span>
-                  <input type="color" aria-label="Linework color" value={settings.lineworkColor} onChange={(event) => onModeChange(selectedMode, { lineworkColor: event.target.value })} />
-                </label>
-                <label className="preview-display-setting">
                   <span>Fill opacity</span>
                   <input type="range" aria-label="Fill opacity" min="0" max="1" step="0.05" value={settings.lineworkFillOpacity} onChange={(event) => onModeChange(selectedMode, { lineworkFillOpacity: Number(event.target.value) })} />
                 </label>
@@ -197,33 +199,33 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
           )}
           {selectedMode === 'RenderedView' && (
             <fieldset className="preview-display-settings-section preview-export-style-settings">
-              <legend>SVG export defaults</legend>
-              <p>Used when an object does not define its own style. These settings are used by SVG export.</p>
+              <legend>RenderedView style</legend>
+              <p>Used by the RenderedView preview and SVG export when the DSL does not define a value.</p>
               <div className="preview-display-settings-grid">
                 <label className="preview-display-setting">
-                  <span>Default stroke</span>
-                  <input type="text" aria-label="SVG default stroke" placeholder="Use object style" value={settings.exportStyle.stroke ?? ''} onChange={(event) => event.target.value ? updateExportStyle('stroke', event.target.value) : clearExportStyle('stroke')} />
+                  <span>Stroke</span>
+                  <input type="text" aria-label="RenderedView stroke" placeholder="Use DSL/default" value={settings.exportStyle.stroke ?? ''} onChange={(event) => event.target.value ? updateExportStyle('stroke', event.target.value) : clearExportStyle('stroke')} />
                 </label>
                 <label className="preview-display-setting">
-                  <span>Default fill</span>
-                  <input type="text" aria-label="SVG default fill" placeholder="Use object style" value={settings.exportStyle.fill ?? ''} onChange={(event) => event.target.value ? updateExportStyle('fill', event.target.value) : clearExportStyle('fill')} />
+                  <span>Fill</span>
+                  <input type="text" aria-label="RenderedView fill" placeholder="Use DSL/default" value={settings.exportStyle.fill ?? ''} onChange={(event) => event.target.value ? updateExportStyle('fill', event.target.value) : clearExportStyle('fill')} />
                 </label>
                 <label className="preview-display-setting">
                   <span>Opacity</span>
-                  <input type="number" aria-label="SVG default opacity" min="0" max="1" step="0.05" placeholder="—" value={settings.exportStyle.opacity ?? ''} onChange={(event) => updateNumericExportStyle('opacity', event.target.value, 0, 1)} />
+                  <input type="number" aria-label="RenderedView opacity" min="0" max="1" step="0.05" placeholder="Use DSL/default" value={settings.exportStyle.opacity ?? ''} onChange={(event) => updateNumericExportStyle('opacity', event.target.value, 0, 1)} />
                 </label>
                 <label className="preview-display-setting">
-                  <span>Stroke width</span>
-                  <input type="number" aria-label="SVG default stroke width" min="0.01" step="0.1" placeholder="Use object style" value={settings.exportStyle.strokeWidth ?? ''} onChange={(event) => updateNumericExportStyle('strokeWidth', event.target.value, 0.01)} />
+                  <span>Stroke width (scene unit)</span>
+                  <input type="number" aria-label="RenderedView stroke width" min="0.01" step="0.1" placeholder="Use DSL/default" value={settings.exportStyle.strokeWidth ?? ''} onChange={(event) => updateNumericExportStyle('strokeWidth', event.target.value, 0.01)} />
                 </label>
                 <label className="preview-display-setting">
                   <span>Dash pattern</span>
-                  <input type="text" aria-label="SVG default dash pattern" placeholder="Use object style" value={settings.exportStyle.dash ?? ''} onChange={(event) => event.target.value ? updateExportStyle('dash', event.target.value) : clearExportStyle('dash')} />
+                  <input type="text" aria-label="RenderedView dash pattern" placeholder="Use DSL/default" value={settings.exportStyle.dash ?? ''} onChange={(event) => event.target.value ? updateExportStyle('dash', event.target.value) : clearExportStyle('dash')} />
                 </label>
                 <label className="preview-display-setting">
                   <span>Font size</span>
                   <span className="preview-display-number-input">
-                    <input type="number" aria-label="SVG default font size" min="0.01" step="0.5" placeholder="Use object style" value={settings.exportStyle.fontSize ?? ''} onChange={(event) => updateNumericExportStyle('fontSize', event.target.value, 0.01)} />
+                    <input type="number" aria-label="RenderedView font size" min="0.01" step="0.5" placeholder="Use DSL/default" value={settings.exportStyle.fontSize ?? ''} onChange={(event) => updateNumericExportStyle('fontSize', event.target.value, 0.01)} />
                     <span className="preview-display-unit" aria-hidden="true">pt</span>
                   </span>
                 </label>

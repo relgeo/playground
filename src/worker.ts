@@ -1,4 +1,4 @@
-import { getDependencyGraph, parseRelGeo, resolveGeometry } from '@relgeo/core';
+import { getDependencyGraph, parseRelGeo, resolveGeometry, type RelGeoDocument, type ResolvedObject, type ResolvedScene } from '@relgeo/core';
 import { renderToSVG } from '@relgeo/renderer-svg';
 import { RelGeoLanguageService } from '@relgeo/language-service';
 import type { WorkerDocumentIdentity, WorkerReadiness, WorkerRecoveryState, WorkerRequest, WorkerResponse } from './types';
@@ -9,6 +9,76 @@ const languageService = new RelGeoLanguageService();
 
 type WorkerRequestInput = Omit<WorkerRequest, keyof WorkerDocumentIdentity>
   & Partial<WorkerDocumentIdentity>;
+
+function curveControlPointObjectIds(document: RelGeoDocument, scene: ResolvedScene): Set<string> {
+  const references = new Set<string>();
+  const addReference = (value: unknown) => {
+    if (typeof value !== 'string') return;
+    const match = value.trim().match(/^([A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*)*)/);
+    if (match) references.add(match[1]);
+  };
+  const visit = (value: unknown) => {
+    if (!value || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      value.forEach(visit);
+      return;
+    }
+    const record = value as Record<string, unknown>;
+    if (record.type === 'quadratic') addReference(record.cp);
+    if (record.type === 'cubic') {
+      addReference(record.cp1);
+      addReference(record.cp2);
+    }
+    if (record.quadratic && typeof record.quadratic === 'object') {
+      addReference((record.quadratic as Record<string, unknown>).cp);
+    }
+    if (record.cubic && typeof record.cubic === 'object') {
+      addReference((record.cubic as Record<string, unknown>).cp1);
+      addReference((record.cubic as Record<string, unknown>).cp2);
+    }
+    Object.values(record).forEach(visit);
+  };
+  visit(document.objects);
+  visit(document.components);
+
+  const referenceList = [...references];
+  const objectMaps = [scene.objects, ...Object.values(scene.views ?? {}).map((view) => view.objects)];
+  const ids = new Set<string>();
+  for (const objects of objectMaps) {
+    for (const [id, object] of Object.entries(objects)) {
+      if (object.type !== 'point') continue;
+      if (referenceList.some((reference) => (
+        reference === id || reference.startsWith(`${id}.`) || id.endsWith(`.${reference}`)
+      ))) ids.add(id);
+    }
+  }
+  return ids;
+}
+
+function applyAnchorPointVisibility(document: RelGeoDocument, scene: ResolvedScene, visible: boolean): ResolvedScene {
+  const controlPoints = curveControlPointObjectIds(document, scene);
+  const updateObjects = (objects: Record<string, ResolvedObject>) => Object.fromEntries(
+    Object.entries(objects).map(([id, object]) => {
+      if (object.type !== 'point' || !controlPoints.has(id)) return [id, object];
+      return [id, {
+        ...object,
+        meta: {
+          ...object.meta,
+          role: 'anchor-point',
+          ...(object.meta?.visible === undefined ? { visible } : {}),
+        },
+      }];
+    }),
+  );
+
+  return {
+    ...scene,
+    objects: updateObjects(scene.objects),
+    ...(scene.views
+      ? { views: Object.fromEntries(Object.entries(scene.views).map(([id, view]) => [id, { ...view, objects: updateObjects(view.objects) }])) }
+      : {}),
+  };
+}
 
 const playgroundTextMetricsProvider = {
   measure({ content, fontSize, lineHeight }: { content: string; fontSize: number; lineHeight: number }) {
@@ -69,6 +139,7 @@ export function processWorkerRequest({
   showDimensions,
   showAnnotations,
   showAnchors,
+  showAnchorPoints = false,
   showBoundingBox,
   showLabels,
   hiddenRoles = ['construction'],
@@ -128,10 +199,12 @@ export function processWorkerRequest({
       textMetrics: playgroundTextMetricsProvider
     });
 
+    const previewScene = applyAnchorPointVisibility(doc, scene, showAnchorPoints);
+
     const dependencyGraph = getDependencyGraph(doc.objects, doc);
 
     // 3. Render to SVG
-    const svgContent = renderToSVG(scene, {
+    const svgContent = renderToSVG(previewScene, {
       request: renderRequest,
       sheetId: selectedSheetId || undefined,
       showDimension: showDimensions !== false && !hiddenRoles.includes('dimension'),
@@ -159,7 +232,7 @@ export function processWorkerRequest({
       analysis,
       data: {
         doc,
-        resolvedData: scene,
+        resolvedData: previewScene,
         svgContent,
         dependencyGraph,
       },

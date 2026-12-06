@@ -45,6 +45,45 @@ test('restores a browser display preference without including it in source state
 
 test('groups visibility controls in display settings and resets their defaults', async ({ page }) => {
   await openPlayground(page);
+  const editor = page.getByRole('textbox', { name: 'RelGeo DSL source editor' });
+  await editor.fill(`version: 0.5
+scene:
+  unit: mm
+objects:
+  marker:
+    type: point
+    at: [10, 10]
+  control_handle:
+    type: point
+    at: [40, 10]
+  curve:
+    type: cubic
+    from: [20, 10]
+    cp1: control_handle
+    cp2: [45, 30]
+    to: [60, 20]
+  panel:
+    type: rect
+    size: [20, 20]
+    place:
+      topLeft: [20, 20]
+  width_dim:
+    type: dimension
+    kind: linear
+    from: panel.topLeft
+    to: panel.topRight
+    offset: -5
+    text: "20 mm"
+  note:
+    type: annotation
+    text: "Panel note"
+    target: panel
+    leader:
+      from: [20, 20]
+      to: [35, 20]
+`);
+  await expect(page.getByRole('status', { name: /^READY/ })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('combobox', { name: 'Visual mode' }).selectOption('Linework');
 
   const controls = page.getByRole('group', { name: 'Global preview controls' });
   const settings = controls.locator('.preview-display-settings');
@@ -53,7 +92,15 @@ test('groups visibility controls in display settings and resets their defaults',
   await expect(controls.locator('.preview-mode-label, .preview-mode-toggle')).toHaveCount(0);
 
   await settings.locator('summary').click();
+  await expect(settings.getByRole('checkbox', { name: 'Show dimension', exact: true })).toHaveCount(0);
+  await expect(settings.getByRole('checkbox', { name: 'Show annotation', exact: true })).toHaveCount(0);
+  await expect(settings.getByRole('checkbox', { name: 'Show dimensions', exact: true })).toBeVisible();
+  await expect(settings.getByRole('checkbox', { name: 'Show annotations', exact: true })).toBeVisible();
+  await expect(page.locator('.canvas-overlay text').filter({ hasText: '20 mm' })).toBeVisible();
+  await expect(page.locator('.canvas-overlay text').filter({ hasText: 'Panel note' })).toBeVisible();
+  await expect(page.locator('.svg-inner-wrapper #width_dim, .svg-inner-wrapper #note')).toHaveCount(0);
   const points = settings.getByRole('checkbox', { name: 'Show point' });
+  const anchorPoints = settings.getByRole('checkbox', { name: 'Show anchor points' });
   const construction = settings.getByRole('checkbox', { name: 'Show construction' });
   const grid = settings.getByRole('checkbox', { name: 'Show grid' });
   await expect(points).not.toBeChecked();
@@ -62,15 +109,57 @@ test('groups visibility controls in display settings and resets their defaults',
   await grid.uncheck();
   await expect(page.locator('.svg-wrapper')).toHaveClass(/grid-hidden/);
   await points.check();
+  await expect(page.locator('.svg-inner-wrapper [data-role="point"]').first()).toBeVisible();
+  await expect(page.locator('.svg-inner-wrapper #control_handle')).toHaveCount(0);
+  await expect(page.locator('.canvas-overlay .overlay-anchor')).toHaveCount(0);
+  await anchorPoints.check();
+  await expect(page.locator('.svg-inner-wrapper #control_handle')).toBeVisible();
+  await expect(page.locator('.canvas-overlay .overlay-anchor').first()).toBeVisible();
+  await points.uncheck();
+  await expect(page.locator('.svg-inner-wrapper #marker')).toHaveCount(0);
+  await expect(page.locator('.svg-inner-wrapper #control_handle')).toBeVisible();
+  await expect(page.locator('.canvas-overlay .overlay-anchor').first()).toBeVisible();
+  await anchorPoints.uncheck();
+  await expect(page.locator('.svg-inner-wrapper #control_handle')).toHaveCount(0);
   await construction.check();
-  const exportStroke = settings.getByRole('textbox', { name: 'SVG default stroke' });
+
+  await settings.getByRole('tab', { name: 'ShadedView' }).click();
+  await expect(settings.getByRole('checkbox', { name: 'Show dimension', exact: true })).toHaveCount(0);
+  await expect(settings.getByRole('checkbox', { name: 'Show annotation', exact: true })).toHaveCount(0);
+  await expect(settings.getByRole('checkbox', { name: 'Show dimensions', exact: true })).toBeVisible();
+  await expect(settings.getByRole('checkbox', { name: 'Show annotations', exact: true })).toBeVisible();
+
+  await page.getByRole('combobox', { name: 'Visual mode' }).selectOption('RenderedView');
+  await settings.getByRole('tab', { name: 'RenderedView' }).click();
+  await expect(settings.getByRole('checkbox', { name: 'Show dimension', exact: true })).toBeChecked();
+  await expect(settings.getByRole('checkbox', { name: 'Show annotation', exact: true })).toBeChecked();
+  await expect(page.locator('.svg-inner-wrapper #width_dim')).toBeVisible();
+  await expect(page.locator('.svg-inner-wrapper #note')).toBeVisible();
+  await expect(settings.getByRole('checkbox', { name: 'Show dimensions', exact: true })).toHaveCount(0);
+  await expect(settings.getByRole('checkbox', { name: 'Show annotations', exact: true })).toHaveCount(0);
+  await expect(settings.getByRole('checkbox', { name: 'Show grid' })).toHaveCount(0);
+  await expect(settings.getByText('Editor preview overlays', { exact: true })).toHaveCount(0);
+  await expect(page.locator('.preview-overlay-groups')).toHaveCount(0);
+  await expect(page.locator('.canvas-overlay')).toHaveCount(0);
+  await expect(page.locator('.svg-wrapper')).toHaveClass(/grid-hidden/);
+
+  const exportStroke = settings.getByRole('textbox', { name: 'RenderedView stroke' });
   await exportStroke.fill('#ff0000');
+  await settings.getByRole('checkbox', { name: 'Show dimension', exact: true }).uncheck();
+  await expect(page.locator('.svg-inner-wrapper #width_dim')).toHaveCount(0);
+  await settings.getByRole('checkbox', { name: 'Show dimension', exact: true }).check();
+  await expect(page.locator('.svg-inner-wrapper #width_dim')).toBeVisible();
 
   await settings.getByRole('button', { name: 'Reset RenderedView settings' }).click();
-  await expect(points).not.toBeChecked();
-  await expect(construction).not.toBeChecked();
-  await expect(grid).toBeChecked();
+  await expect(settings.getByRole('checkbox', { name: 'Show dimension', exact: true })).toBeChecked();
+  await expect(settings.getByRole('checkbox', { name: 'Show annotation', exact: true })).toBeChecked();
   await expect(exportStroke).toHaveValue('');
+
+  await settings.getByRole('tab', { name: 'Linework' }).click();
+  await expect(points).not.toBeChecked();
+  await expect(anchorPoints).not.toBeChecked();
+  await expect(construction).toBeChecked();
+  await expect(grid).not.toBeChecked();
   await expect(controls.getByRole('combobox', { name: 'Visual mode' })).toHaveValue('RenderedView');
 });
 
@@ -146,4 +235,179 @@ views:
     const after = await readDiameter();
     return Math.abs(after - before);
   }).toBeLessThan(0.75);
+});
+
+test('keeps dimension captions at the configured size and linework color across scale and zoom', async ({ page }) => {
+  await openPlayground(page);
+  const editor = page.getByRole('textbox', { name: 'RelGeo DSL source editor' });
+  const source = `version: 0.5
+scene:
+  scale: "1:4"
+meta:
+  name: Dimension screen-size test
+objects:
+  panel:
+    type: rect
+    size: [40, 30]
+    place:
+      topLeft: [10, 10]
+  centerline_rule:
+    type: line
+    from: [10, 20]
+    to: [50, 20]
+    meta:
+      role: centerline
+      strokeWidth: 8
+  sample_point:
+    type: point
+    at: [70, 60]
+  width_dim:
+    type: dimension
+    kind: linear
+    from: panel.bottomLeft
+    to: panel.bottomRight
+    offset: 15
+    text: "40 mm"
+  height_dim:
+    type: dimension
+    kind: linear
+    from: panel.topLeft
+    to: panel.bottomLeft
+    offset: -15
+    text: "30 mm"
+  diagonal_dim:
+    type: dimension
+    kind: linear
+    from: panel.topLeft
+    to: panel.bottomRight
+    offset: 15
+    text: "50 mm"
+  note:
+    type: annotation
+    text: "Panel note"
+    target: panel
+    leader:
+      from: [50, 10]
+      to: [70, 10]
+views:
+  detail:
+    target: panel
+    scale: "1:2"
+`;
+  await editor.fill(source);
+  await expect(page.getByRole('status', { name: /^READY/ })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('combobox', { name: 'Visual mode' }).selectOption('Linework');
+
+  const settings = page.locator('.preview-display-settings');
+  await settings.locator('summary').click();
+  await settings.getByRole('tab', { name: 'Linework' }).click();
+  await settings.getByRole('checkbox', { name: 'Show labels' }).check();
+  await settings.getByRole('spinbutton', { name: 'Auxiliary text size' }).fill('18');
+  await settings.getByRole('spinbutton', { name: 'Helper stroke' }).fill('4');
+  await settings.getByRole('combobox', { name: 'Line rendering' }).selectOption('Relative');
+  await settings.locator('input[type="color"][aria-label="Linework color"]').evaluate((input) => {
+    const colorInput = input as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(colorInput, '#ff0000');
+    colorInput.dispatchEvent(new Event('input', { bubbles: true }));
+    colorInput.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await settings.locator('summary').click();
+
+  const caption = page.locator('.canvas-overlay text').filter({ hasText: '40 mm' }).first();
+  const verticalCaption = page.locator('.canvas-overlay text').filter({ hasText: '30 mm' }).first();
+  const diagonalCaption = page.locator('.canvas-overlay text').filter({ hasText: '50 mm' }).first();
+  const annotation = page.locator('.canvas-overlay text').filter({ hasText: 'Panel note' }).first();
+  const dimensionLines = page.locator('.canvas-overlay [data-overlay-object-id="width_dim"] line');
+  const annotationLeader = page.locator('.canvas-overlay [data-overlay-object-id="note"] line');
+  const helperLine = page.locator('.svg-inner-wrapper #centerline_rule');
+  const objectLabel = page.locator('.canvas-overlay text').filter({ hasText: 'sample_point' }).first();
+  await expect(caption).toBeVisible();
+  await expect(verticalCaption).toBeVisible();
+  await expect(diagonalCaption).toBeVisible();
+  await expect(annotation).toBeVisible();
+  await expect(dimensionLines).toHaveCount(3);
+  await expect(annotationLeader).toHaveCount(1);
+  await expect(helperLine).toHaveCount(1);
+  await expect(objectLabel).toBeVisible();
+  await expect(page.locator('.canvas-overlay [data-overlay-object-id="sample_point"] rect')).toHaveCount(0);
+  await expect(caption).toHaveAttribute('data-screen-space-size', 'text');
+  await expect(verticalCaption).toHaveAttribute('data-screen-space-size', 'text');
+  await expect(diagonalCaption).toHaveAttribute('data-screen-space-size', 'text');
+  await expect(annotation).toHaveAttribute('data-screen-space-size', 'text');
+  await expect(objectLabel).toHaveAttribute('data-screen-space-size', 'text');
+  await expect(caption).toHaveAttribute('fill', '#ff0000');
+  await expect(verticalCaption).toHaveAttribute('fill', '#ff0000');
+  await expect(diagonalCaption).toHaveAttribute('fill', '#ff0000');
+  await expect(annotation).toHaveAttribute('fill', '#ff0000');
+  await expect(objectLabel).toHaveAttribute('fill', '#ff0000');
+  await expect(caption).toHaveAttribute('font-size', '24');
+  await expect(verticalCaption).toHaveAttribute('font-size', '24');
+  await expect(diagonalCaption).toHaveAttribute('font-size', '24');
+  await expect(annotation).toHaveAttribute('font-size', '24');
+  await expect(objectLabel).toHaveAttribute('font-size', '24');
+  const readHeight = () => caption.evaluate((element) => element.getBoundingClientRect().height);
+  const initialHeight = await readHeight();
+  const verticalCaptionWidth = await verticalCaption.evaluate((element) => element.getBoundingClientRect().width);
+  const readDiagonalFontHeight = () => diagonalCaption.evaluate((element) => {
+    const text = element as SVGGraphicsElement;
+    const bounds = text.getBBox();
+    const matrix = text.getScreenCTM();
+    return matrix ? bounds.height * Math.hypot(matrix.c, matrix.d) : 0;
+  });
+  const diagonalFontHeight = await readDiagonalFontHeight();
+  const annotationHeight = await annotation.evaluate((element) => element.getBoundingClientRect().height);
+  const labelHeight = await objectLabel.evaluate((element) => element.getBoundingClientRect().height);
+  const readScreenStrokeWidth = (element: import('@playwright/test').Locator) => element.evaluate((node) => {
+    const matrix = (node as SVGGraphicsElement).getScreenCTM();
+    const strokeWidth = Number.parseFloat(getComputedStyle(node).strokeWidth);
+    return matrix ? strokeWidth * Math.hypot(matrix.a, matrix.b) : Number.NaN;
+  });
+  const readConfiguredHelperLineWidth = () => helperLine.evaluate((node) => Number.parseFloat(getComputedStyle(node).strokeWidth));
+  const labelTextSize = await objectLabel.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    return { width: bounds.width, height: bounds.height };
+  });
+  expect(initialHeight).toBeGreaterThan(20);
+  expect(initialHeight).toBeLessThan(32);
+  expect(verticalCaptionWidth).toBeGreaterThan(20);
+  expect(verticalCaptionWidth).toBeLessThan(32);
+  expect(diagonalFontHeight).toBeGreaterThan(20);
+  expect(diagonalFontHeight).toBeLessThan(32);
+  expect(annotationHeight).toBeGreaterThan(20);
+  expect(annotationHeight).toBeLessThan(32);
+  expect(labelTextSize.height).toBeGreaterThan(20);
+  expect(labelTextSize.height).toBeLessThan(32);
+  const expectWorkOverlayStrokesAtConfiguredWidth = async () => {
+    for (const dimensionLine of await dimensionLines.all()) {
+      expect(await readScreenStrokeWidth(dimensionLine)).toBeCloseTo(4, 0);
+    }
+    expect(await readScreenStrokeWidth(annotationLeader)).toBeCloseTo(4, 0);
+  };
+  await expectWorkOverlayStrokesAtConfiguredWidth();
+  expect(await readConfiguredHelperLineWidth()).toBeCloseTo(4, 0);
+
+  await editor.fill(source.replace('scale: "1:4"', 'scale: "1:1"'));
+  await expect(page.getByRole('status', { name: /^READY/ })).toBeVisible({ timeout: 20_000 });
+  await expect.poll(async () => Math.abs(await readHeight() - initialHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await verticalCaption.evaluate((element) => element.getBoundingClientRect().width) - verticalCaptionWidth)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await readDiagonalFontHeight() - diagonalFontHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await annotation.evaluate((element) => element.getBoundingClientRect().height) - annotationHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await objectLabel.evaluate((element) => element.getBoundingClientRect().height) - labelHeight)).toBeLessThan(1);
+  await expectWorkOverlayStrokesAtConfiguredWidth();
+  await expect.poll(readConfiguredHelperLineWidth).toBeCloseTo(4, 0);
+
+  await page.getByRole('combobox', { name: 'Preview target' }).selectOption('view:detail');
+  await expect.poll(async () => Math.abs(await readHeight() - initialHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await verticalCaption.evaluate((element) => element.getBoundingClientRect().width) - verticalCaptionWidth)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await readDiagonalFontHeight() - diagonalFontHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await annotation.evaluate((element) => element.getBoundingClientRect().height) - annotationHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await objectLabel.evaluate((element) => element.getBoundingClientRect().height) - labelHeight)).toBeLessThan(1);
+  await expectWorkOverlayStrokesAtConfiguredWidth();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(async () => Math.abs(await readHeight() - initialHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await verticalCaption.evaluate((element) => element.getBoundingClientRect().width) - verticalCaptionWidth)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await readDiagonalFontHeight() - diagonalFontHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await annotation.evaluate((element) => element.getBoundingClientRect().height) - annotationHeight)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs(await objectLabel.evaluate((element) => element.getBoundingClientRect().height) - labelHeight)).toBeLessThan(1);
+  await expectWorkOverlayStrokesAtConfiguredWidth();
 });
