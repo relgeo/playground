@@ -119,7 +119,7 @@ export function Preview({
   pointSize = 8,
   nonObjectTextSize = 12,
   visualMode = 'RenderedView',
-  lineworkColor = '#1f2937',
+  lineworkColor = 'var(--ink)',
   selectedObjectId = null,
   relatedObjectIds = [],
   onSelectObject,
@@ -261,7 +261,7 @@ export function Preview({
   }, [pan.x, pan.y]);
 
   useEffect(() => {
-    if (isPrintMode || !stageRef.current || !resolvedData || !svgContent) return;
+    if (isPrintMode || visualMode === 'RenderedView' || !stageRef.current || !resolvedData || !svgContent) return;
 
     const stage = stageRef.current;
     const strokeNodes = Array.from(
@@ -300,10 +300,10 @@ export function Preview({
       node.style.strokeWidth = `${targetScreenPx}px`;
       node.style.vectorEffect = 'non-scaling-stroke';
     }
-  }, [geometryStrokeWidth, helperStrokeWidth, isPrintMode, previewLineMode, resolvedData, selectedSheetId, svgContent, zoom]);
+  }, [geometryStrokeWidth, helperStrokeWidth, isPrintMode, previewLineMode, resolvedData, selectedSheetId, svgContent, visualMode, zoom]);
 
   useLayoutEffect(() => {
-    if (isPrintMode || !stageRef.current || !svgContent) return;
+    if (isPrintMode || visualMode === 'RenderedView' || !stageRef.current || !svgContent) return;
 
     const stage = stageRef.current;
     let frame = 0;
@@ -576,7 +576,7 @@ export function Preview({
     const rData = resolvedData;
     if (!rData || !rData.bbox || !rData.objects) return null;
 
-    if (isPrintMode) return null;
+    if (isPrintMode || visualMode === 'RenderedView') return null;
 
     const presentation = getPreviewPresentationGeometry(rData);
 
@@ -681,7 +681,13 @@ export function Preview({
                       
                       return (
                         <g key={idx} transform={`translate(${midX}, ${midY}) scale(${s})`}>
-                          <circle cx={0} cy={0} r="3.5" fill="var(--ink)" />
+                          <circle
+                            cx={0}
+                            cy={0}
+                            r="7"
+                            fill="var(--ink)"
+                            data-screen-space-size="marker"
+                          />
                           <g transform={rData.orientation === 'y-up' ? 'scale(1, -1)' : ''}>
                             <text
                               x={0}
@@ -691,6 +697,7 @@ export function Preview({
                               fill="white"
                               fontWeight="bold"
                               textAnchor="middle"
+                              data-screen-space-size="text"
                             >
                               {idx}
                             </text>
@@ -770,7 +777,7 @@ export function Preview({
                       y={0}
                       fontSize={auxiliaryTextSizePx}
                       fontFamily="var(--font-mono)"
-                      fill={visualMode === 'Linework' ? lineworkColor : 'white'}
+                      fill={visualMode === 'Linework' ? lineworkColor : 'var(--ink)'}
                       fontWeight="600"
                       textAnchor="middle"
                       data-screen-space-size="text"
@@ -996,6 +1003,7 @@ export function Preview({
             {previewHint}
           </span>
         </div>
+        {visualMode !== 'RenderedView' && (
         <div className="preview-overlay-groups" role="group" aria-label="Preview overlays and line mode">
           {toolbarMode === 'model' && (
             <>
@@ -1122,6 +1130,7 @@ export function Preview({
             </>
           )}
         </div>
+        )}
       </div>
 
       <div
@@ -1152,7 +1161,7 @@ export function Preview({
           >
             {svgContent ? (
               <div
-                className={`svg-wrapper is-fluid${showGrid ? '' : ' grid-hidden'}`}
+                className={`svg-wrapper is-fluid${showGrid && visualMode !== 'RenderedView' ? '' : ' grid-hidden'}`}
                 style={{
                   width: fluidWidth,
                   height: fluidHeight,

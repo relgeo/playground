@@ -63,7 +63,13 @@ describe('Playground display policy boundary', () => {
     });
     const preview = toPreviewConfig(preferences);
 
-    expect(preview.visibility?.roles).toEqual({ construction: false, point: false, guide: false, dimension: true });
+    expect(preview.visibility?.roles).toEqual({
+      construction: false,
+      point: false,
+      guide: false,
+      dimension: true,
+      annotation: true,
+    });
     expect(preview.visibility?.overlays).toEqual({
       enabled: false,
       anchors: false,
@@ -85,7 +91,7 @@ describe('Playground display policy boundary', () => {
     expect(exportConfig).toEqual({
       format: 'svg',
       target: { sheetId: 'main' },
-      visibility: { roles: { construction: false, point: false } },
+      visibility: { roles: { construction: false, point: false, dimension: true, annotation: true } },
       metadata: undefined,
     });
     expect(exportConfig.visibility?.overlays).toBeUndefined();
@@ -119,6 +125,47 @@ describe('Playground display policy boundary', () => {
     expect(toPreviewConfig(preferences).visibility?.roles).toMatchObject({ point: true });
     expect(toExportConfig(preferences).visibility?.roles).toMatchObject({ construction: true, annotation: false });
     expect(toExportConfig(preferences).visibility?.roles).not.toHaveProperty('point', true);
+  });
+
+  it('uses work-mode overlay toggles for dimension and annotation roles', () => {
+    const preferences = normalizeDisplayPreferences({
+      mode: 'Linework',
+      target: { kind: 'scene', id: null },
+      modes: {
+        Linework: {
+          documentRoles: { dimension: true, annotation: true },
+          showDimensions: true,
+          showAnnotations: false,
+        },
+      },
+    });
+
+    expect(toPreviewConfig(preferences).visibility?.roles).toMatchObject({
+      dimension: false,
+      annotation: false,
+    });
+  });
+
+  it('uses RenderedView roles as the sole source for preview and export visibility', () => {
+    const preferences = normalizeDisplayPreferences({
+      mode: 'RenderedView',
+      modes: {
+        RenderedView: {
+          documentRoles: { dimension: true, annotation: false },
+          showDimensions: false,
+          showAnnotations: true,
+        },
+      },
+    });
+
+    expect(toPreviewConfig(preferences).visibility?.roles).toMatchObject({
+      dimension: true,
+      annotation: false,
+    });
+    expect(toExportConfig(preferences).visibility?.roles).toMatchObject({
+      dimension: true,
+      annotation: false,
+    });
   });
 
   it('keeps grid visibility in the selected preview mode and out of export configuration', () => {

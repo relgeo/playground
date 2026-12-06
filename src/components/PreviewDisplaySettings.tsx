@@ -12,6 +12,7 @@ interface PreviewDisplaySettingsProps {
 
 const DISPLAY_MODES: PlaygroundMode[] = ['Linework', 'ShadedView', 'RenderedView'];
 const DISPLAY_ROLES = ['point', ...TECHNICAL_ROLES] as const;
+const WORK_PREVIEW_OVERLAY_ROLES = new Set(['dimension', 'annotation']);
 const NUMBER_SETTINGS = [
   ['geometryStrokeWidth', 'Geometry stroke', 0.5, 12, 0.5, 'px'],
   ['helperStrokeWidth', 'Helper stroke', 0.5, 12, 0.5, 'px'],
@@ -25,6 +26,9 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
   const [selectedModeOverride, setSelectedModeOverride] = useState<PlaygroundMode | null>(null);
   const selectedMode = selectedModeOverride ?? activeMode;
   const settings = modes[selectedMode];
+  const visibleRoles = selectedMode === 'RenderedView'
+    ? DISPLAY_ROLES
+    : DISPLAY_ROLES.filter((role) => !WORK_PREVIEW_OVERLAY_ROLES.has(role));
 
   const updateRole = (role: string, visible: boolean) => {
     onModeChange(selectedMode, { documentRoles: { ...settings.documentRoles, [role]: visible } });
@@ -98,7 +102,7 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
           <fieldset className="preview-display-settings-section">
             <legend>Object roles</legend>
             <div className="preview-display-check-grid">
-              {DISPLAY_ROLES.map((role) => (
+              {visibleRoles.map((role) => (
                 <label key={role} className="preview-display-check">
                   <input
                     type="checkbox"
@@ -112,6 +116,7 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
             </div>
           </fieldset>
 
+          {selectedMode !== 'RenderedView' && (
           <fieldset className="preview-display-settings-section">
             <legend>Editor preview overlays</legend>
             <div className="preview-display-check-grid">
@@ -145,6 +150,7 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
               </label>
             </div>
           </fieldset>
+          )}
 
           {selectedMode !== 'RenderedView' && (
             <fieldset className="preview-display-settings-section">
@@ -184,10 +190,6 @@ export function PreviewDisplaySettings({ activeMode, modes, onModeChange, onRese
             <fieldset className="preview-display-settings-section">
               <legend>Linework style</legend>
               <div className="preview-display-settings-grid">
-                <label className="preview-display-setting">
-                  <span>Color</span>
-                  <input type="color" aria-label="Linework color" value={settings.lineworkColor} onChange={(event) => onModeChange(selectedMode, { lineworkColor: event.target.value })} />
-                </label>
                 <label className="preview-display-setting">
                   <span>Fill opacity</span>
                   <input type="range" aria-label="Fill opacity" min="0" max="1" step="0.05" value={settings.lineworkFillOpacity} onChange={(event) => onModeChange(selectedMode, { lineworkFillOpacity: Number(event.target.value) })} />

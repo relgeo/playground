@@ -67,8 +67,23 @@ objects:
     size: [20, 20]
     place:
       topLeft: [20, 20]
+  width_dim:
+    type: dimension
+    kind: linear
+    from: panel.topLeft
+    to: panel.topRight
+    offset: -5
+    text: "20 mm"
+  note:
+    type: annotation
+    text: "Panel note"
+    target: panel
+    leader:
+      from: [20, 20]
+      to: [35, 20]
 `);
   await expect(page.getByRole('status', { name: /^READY/ })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('combobox', { name: 'Visual mode' }).selectOption('Linework');
 
   const controls = page.getByRole('group', { name: 'Global preview controls' });
   const settings = controls.locator('.preview-display-settings');
@@ -77,6 +92,13 @@ objects:
   await expect(controls.locator('.preview-mode-label, .preview-mode-toggle')).toHaveCount(0);
 
   await settings.locator('summary').click();
+  await expect(settings.getByRole('checkbox', { name: 'Show dimension', exact: true })).toHaveCount(0);
+  await expect(settings.getByRole('checkbox', { name: 'Show annotation', exact: true })).toHaveCount(0);
+  await expect(settings.getByRole('checkbox', { name: 'Show dimensions', exact: true })).toBeVisible();
+  await expect(settings.getByRole('checkbox', { name: 'Show annotations', exact: true })).toBeVisible();
+  await expect(page.locator('.canvas-overlay text').filter({ hasText: '20 mm' })).toBeVisible();
+  await expect(page.locator('.canvas-overlay text').filter({ hasText: 'Panel note' })).toBeVisible();
+  await expect(page.locator('.svg-inner-wrapper #width_dim, .svg-inner-wrapper #note')).toHaveCount(0);
   const points = settings.getByRole('checkbox', { name: 'Show point' });
   const anchorPoints = settings.getByRole('checkbox', { name: 'Show anchor points' });
   const construction = settings.getByRole('checkbox', { name: 'Show construction' });
@@ -100,15 +122,44 @@ objects:
   await anchorPoints.uncheck();
   await expect(page.locator('.svg-inner-wrapper #control_handle')).toHaveCount(0);
   await construction.check();
+
+  await settings.getByRole('tab', { name: 'ShadedView' }).click();
+  await expect(settings.getByRole('checkbox', { name: 'Show dimension', exact: true })).toHaveCount(0);
+  await expect(settings.getByRole('checkbox', { name: 'Show annotation', exact: true })).toHaveCount(0);
+  await expect(settings.getByRole('checkbox', { name: 'Show dimensions', exact: true })).toBeVisible();
+  await expect(settings.getByRole('checkbox', { name: 'Show annotations', exact: true })).toBeVisible();
+
+  await page.getByRole('combobox', { name: 'Visual mode' }).selectOption('RenderedView');
+  await settings.getByRole('tab', { name: 'RenderedView' }).click();
+  await expect(settings.getByRole('checkbox', { name: 'Show dimension', exact: true })).toBeChecked();
+  await expect(settings.getByRole('checkbox', { name: 'Show annotation', exact: true })).toBeChecked();
+  await expect(page.locator('.svg-inner-wrapper #width_dim')).toBeVisible();
+  await expect(page.locator('.svg-inner-wrapper #note')).toBeVisible();
+  await expect(settings.getByRole('checkbox', { name: 'Show dimensions', exact: true })).toHaveCount(0);
+  await expect(settings.getByRole('checkbox', { name: 'Show annotations', exact: true })).toHaveCount(0);
+  await expect(settings.getByRole('checkbox', { name: 'Show grid' })).toHaveCount(0);
+  await expect(settings.getByText('Editor preview overlays', { exact: true })).toHaveCount(0);
+  await expect(page.locator('.preview-overlay-groups')).toHaveCount(0);
+  await expect(page.locator('.canvas-overlay')).toHaveCount(0);
+  await expect(page.locator('.svg-wrapper')).toHaveClass(/grid-hidden/);
+
   const exportStroke = settings.getByRole('textbox', { name: 'SVG default stroke' });
   await exportStroke.fill('#ff0000');
+  await settings.getByRole('checkbox', { name: 'Show dimension', exact: true }).uncheck();
+  await expect(page.locator('.svg-inner-wrapper #width_dim')).toHaveCount(0);
+  await settings.getByRole('checkbox', { name: 'Show dimension', exact: true }).check();
+  await expect(page.locator('.svg-inner-wrapper #width_dim')).toBeVisible();
 
   await settings.getByRole('button', { name: 'Reset RenderedView settings' }).click();
+  await expect(settings.getByRole('checkbox', { name: 'Show dimension', exact: true })).toBeChecked();
+  await expect(settings.getByRole('checkbox', { name: 'Show annotation', exact: true })).toBeChecked();
+  await expect(exportStroke).toHaveValue('');
+
+  await settings.getByRole('tab', { name: 'Linework' }).click();
   await expect(points).not.toBeChecked();
   await expect(anchorPoints).not.toBeChecked();
-  await expect(construction).not.toBeChecked();
-  await expect(grid).toBeChecked();
-  await expect(exportStroke).toHaveValue('');
+  await expect(construction).toBeChecked();
+  await expect(grid).not.toBeChecked();
   await expect(controls.getByRole('combobox', { name: 'Visual mode' })).toHaveValue('RenderedView');
 });
 
