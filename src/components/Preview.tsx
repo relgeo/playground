@@ -336,14 +336,22 @@ export function Preview({
           ? pointSize / currentPointSize
           : null;
         const matrixScale = Math.hypot(matrix.a, matrix.b);
+        // Project the local box through the element's full SVG matrix before
+        // comparing it with its viewport box. Comparing the unrotated local
+        // width/height directly to the rotated viewport bounds makes vertical
+        // captions appear tiny because those axes have exchanged lengths.
+        const projectedWidth = Math.abs(matrix.a) * bounds.width
+          + Math.abs(matrix.c) * bounds.height;
+        const projectedHeight = Math.abs(matrix.b) * bounds.width
+          + Math.abs(matrix.d) * bounds.height;
         // getScreenCTM() omits CSS transforms applied by the HTML camera
-        // wrapper in some browsers. Compare the SVG-local geometry to its
-        // actual viewport bounds so that camera zoom is included as well.
-        const boundsScale = Math.max(
-          bounds.width > 0 ? screenBounds.width / bounds.width : 0,
-          bounds.height > 0 ? screenBounds.height / bounds.height : 0,
+        // wrapper in some browsers. The ratios below recover that additional
+        // viewport scale after accounting for SVG rotation and transforms.
+        const cameraScale = Math.max(
+          projectedWidth > 0 ? screenBounds.width / projectedWidth : 0,
+          projectedHeight > 0 ? screenBounds.height / projectedHeight : 0,
         );
-        const screenScale = Math.max(matrixScale, boundsScale);
+        const screenScale = matrixScale * (cameraScale > 0 ? cameraScale : 1);
         if (!Number.isFinite(screenScale) || screenScale <= 0) continue;
         const compensationScale = pointCompensation ?? (1 / screenScale);
         const centerX = bounds.x + bounds.width / 2;
