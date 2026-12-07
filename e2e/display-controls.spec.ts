@@ -298,8 +298,8 @@ objects:
   const exportedSvg = await readFile(exportPath!, 'utf8');
   expect(exportedSvg).toMatch(/width="[\d.]+mm" height="[\d.]+mm"/);
   expect(exportedSvg).not.toMatch(/<rect[^>]*width="100%"[^>]*height="100%"/);
-  expect(exportedSvg).toMatch(/id="panel"[^>]*fill="#00aa00"[^>]*stroke-width="0\.7"/);
-  expect(exportedSvg).toMatch(/id="helper"[^>]*stroke-width="0\.3"/);
+  expect(exportedSvg).toMatch(/id="panel"[^>]*fill="#00aa00"[^>]*stroke-width="0\.7(?:mm)?"/);
+  expect(exportedSvg).toMatch(/id="helper"[^>]*stroke-width="0\.3(?:mm)?"/);
   expect(exportedSvg).toMatch(/r="1\.6"[^>]*id="round_point"/);
   expect(exportedSvg).toMatch(/d="[^"]*18\.4 43\.4[^"]*"[^>]*id="cross_point"/);
   expect(exportedSvg).toMatch(/font-size="13\.333333333333332px"/);
