@@ -8,7 +8,7 @@ import type {
 } from '@relgeo/renderer-svg';
 
 export const DISPLAY_PREFERENCES_STORAGE_KEY = 'relgeo_playground_display_preferences_v1';
-const DISPLAY_PREFERENCES_SCHEMA_VERSION = 2;
+const DISPLAY_PREFERENCES_SCHEMA_VERSION = 3;
 
 export type PlaygroundMode = Extract<RenderMode, 'Linework' | 'ShadedView' | 'RenderedView'>;
 export type ScreenSpacePolicy = 'Static' | 'Relative';
@@ -40,7 +40,7 @@ export interface DisplayModePreferences {
     opacity?: number;
     strokeWidth?: number;
     helperStrokeWidth?: number;
-    pointDiameter?: number;
+    pointSize?: number;
     arrowheadSize?: number;
     markerSize?: number;
     dash?: string;
@@ -56,6 +56,18 @@ export interface DisplayModePreferences {
 }
 
 export const DISPLAY_MODES: PlaygroundMode[] = ['Linework', 'ShadedView', 'RenderedView'];
+
+// Equivalent to the accepted work-preview defaults at 96 CSS px per inch.
+// RenderedView stores these fallbacks in physical millimeters; font remains pt.
+export const DEFAULT_RENDERED_VIEW_STYLE: DisplayModePreferences['exportStyle'] = {
+  opacity: 1,
+  strokeWidth: 0.529,
+  helperStrokeWidth: 0.265,
+  pointSize: 2.117,
+  arrowheadSize: 2.117,
+  markerSize: 1.588,
+  fontSize: 8,
+};
 
 export const DEFAULT_MODE_DISPLAY_PREFERENCES: DisplayModePreferences = {
   screenSpacePolicy: 'Static',
@@ -73,7 +85,7 @@ export const DEFAULT_MODE_DISPLAY_PREFERENCES: DisplayModePreferences = {
   showAnnotations: true,
   showSegments: false,
   showGrid: true,
-  exportStyle: {},
+  exportStyle: DEFAULT_RENDERED_VIEW_STYLE,
   overlays: {
     enabled: false,
     anchors: false,
@@ -87,6 +99,7 @@ export const DEFAULT_WORK_MODE_DISPLAY_PREFERENCES: DisplayModePreferences = {
   ...DEFAULT_MODE_DISPLAY_PREFERENCES,
   markerSize: 6,
   nonObjectTextSize: 8,
+  exportStyle: {},
   documentRoles: {
     point: true,
     final: true,
@@ -166,14 +179,17 @@ function normalizeRoles(value: unknown, fallback: Record<string, boolean>): Reco
   };
 }
 
-function normalizeExportStyle(value: unknown): DisplayModePreferences['exportStyle'] {
-  if (!isRecord(value)) return {};
-  const style: DisplayModePreferences['exportStyle'] = {};
+function normalizeExportStyle(
+  value: unknown,
+  defaults: DisplayModePreferences['exportStyle'] = {},
+): DisplayModePreferences['exportStyle'] {
+  const style: DisplayModePreferences['exportStyle'] = { ...defaults };
+  if (!isRecord(value)) return style;
   if (typeof value.stroke === 'string' && value.stroke.trim()) style.stroke = value.stroke.trim();
   if (typeof value.fill === 'string' && value.fill.trim()) style.fill = value.fill.trim();
   if (typeof value.opacity === 'number' && Number.isFinite(value.opacity) && value.opacity >= 0 && value.opacity <= 1) style.opacity = value.opacity;
   if (typeof value.strokeWidth === 'number' && Number.isFinite(value.strokeWidth) && value.strokeWidth > 0) style.strokeWidth = value.strokeWidth;
-  for (const key of ['helperStrokeWidth', 'pointDiameter', 'arrowheadSize', 'markerSize'] as const) {
+  for (const key of ['helperStrokeWidth', 'pointSize', 'arrowheadSize', 'markerSize'] as const) {
     const candidate = value[key];
     if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0) style[key] = candidate;
   }
@@ -205,7 +221,7 @@ function normalizeModePreferences(
     showAnnotations: typeof record.showAnnotations === 'boolean' ? record.showAnnotations : defaults.showAnnotations,
     showSegments: typeof record.showSegments === 'boolean' ? record.showSegments : defaults.showSegments,
     showGrid: typeof record.showGrid === 'boolean' ? record.showGrid : defaults.showGrid,
-    exportStyle: normalizeExportStyle(record.exportStyle),
+    exportStyle: normalizeExportStyle(record.exportStyle, defaults.exportStyle),
     overlays: {
       enabled: overlays.enabled === true,
       anchors: overlays.anchors === true,

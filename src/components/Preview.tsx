@@ -1161,7 +1161,7 @@ export function Preview({
           >
             {svgContent ? (
               <div
-                className={`svg-wrapper is-fluid${showGrid && visualMode !== 'RenderedView' ? '' : ' grid-hidden'}`}
+                className={`svg-wrapper is-fluid${showGrid && visualMode !== 'RenderedView' ? '' : ' grid-hidden'}${visualMode === 'RenderedView' ? ' rendered-view-paper' : ''}`}
                 style={{
                   width: fluidWidth,
                   height: fluidHeight,

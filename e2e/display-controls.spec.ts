@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 const DISPLAY_PREFERENCES_KEY = 'relgeo_playground_display_preferences_v1';
 
@@ -7,6 +8,18 @@ async function openPlayground(page: import('@playwright/test').Page) {
   await expect(page.getByRole('textbox', { name: 'RelGeo DSL source editor' })).toBeVisible();
   await expect(page.getByRole('status', { name: /^READY/ })).toBeVisible({ timeout: 20_000 });
 }
+
+test('RenderedView paper stays white in dark theme', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openPlayground(page);
+
+  const mode = page.getByRole('combobox', { name: 'Visual mode' });
+  await mode.selectOption('RenderedView');
+  const paper = page.locator('.svg-wrapper');
+  await expect(paper).toHaveClass(/rendered-view-paper/);
+  await expect.poll(() => paper.evaluate((element) => getComputedStyle(element).backgroundColor))
+    .toBe('rgb(255, 255, 255)');
+});
 
 test('keeps target and visual mode controls separate from the DSL source', async ({ page }) => {
   await openPlayground(page);
@@ -103,12 +116,11 @@ objects:
   const anchorPoints = settings.getByRole('checkbox', { name: 'Show anchor points' });
   const construction = settings.getByRole('checkbox', { name: 'Show construction' });
   const grid = settings.getByRole('checkbox', { name: 'Show grid' });
-  await expect(points).not.toBeChecked();
-  await expect(construction).not.toBeChecked();
+  await expect(points).toBeChecked();
+  await expect(construction).toBeChecked();
   await expect(grid).toBeChecked();
   await grid.uncheck();
   await expect(page.locator('.svg-wrapper')).toHaveClass(/grid-hidden/);
-  await points.check();
   await expect(page.locator('.svg-inner-wrapper [data-role="point"]').first()).toBeVisible();
   await expect(page.locator('.svg-inner-wrapper #control_handle')).toHaveCount(0);
   await expect(page.locator('.canvas-overlay .overlay-anchor')).toHaveCount(0);
@@ -121,7 +133,7 @@ objects:
   await expect(page.locator('.canvas-overlay .overlay-anchor').first()).toBeVisible();
   await anchorPoints.uncheck();
   await expect(page.locator('.svg-inner-wrapper #control_handle')).toHaveCount(0);
-  await construction.check();
+  await construction.uncheck();
 
   await settings.getByRole('tab', { name: 'ShadedView' }).click();
   await expect(settings.getByRole('checkbox', { name: 'Show dimension', exact: true })).toHaveCount(0);
@@ -154,11 +166,13 @@ objects:
   await expect(settings.getByRole('checkbox', { name: 'Show dimension', exact: true })).toBeChecked();
   await expect(settings.getByRole('checkbox', { name: 'Show annotation', exact: true })).toBeChecked();
   await expect(exportStroke).toHaveValue('');
+  await expect(settings.getByRole('spinbutton', { name: 'RenderedView stroke width' })).toHaveValue('0.529');
+  await expect(settings.getByRole('spinbutton', { name: 'RenderedView font size' })).toHaveValue('8');
 
   await settings.getByRole('tab', { name: 'Linework' }).click();
   await expect(points).not.toBeChecked();
   await expect(anchorPoints).not.toBeChecked();
-  await expect(construction).toBeChecked();
+  await expect(construction).not.toBeChecked();
   await expect(grid).not.toBeChecked();
   await expect(controls.getByRole('combobox', { name: 'Visual mode' })).toHaveValue('RenderedView');
 });
@@ -170,20 +184,194 @@ test('keeps mode settings independent and resets only the selected tab', async (
   const pointToggle = settings.getByRole('checkbox', { name: 'Show point' });
 
   await settings.getByRole('tab', { name: 'Linework' }).click();
-  await pointToggle.check();
-  await settings.getByRole('tab', { name: 'ShadedView' }).click();
-  await expect(pointToggle).not.toBeChecked();
-  await settings.getByRole('tab', { name: 'Linework' }).click();
   await expect(pointToggle).toBeChecked();
+  await pointToggle.uncheck();
+  await settings.getByRole('tab', { name: 'ShadedView' }).click();
+  await expect(pointToggle).toBeChecked();
+  await settings.getByRole('tab', { name: 'Linework' }).click();
+  await expect(pointToggle).not.toBeChecked();
 
   await settings.getByRole('button', { name: 'Reset Linework settings' }).click();
-  await expect(pointToggle).not.toBeChecked();
+  await expect(pointToggle).toBeChecked();
   await settings.getByRole('tab', { name: 'ShadedView' }).click();
-  await expect(pointToggle).not.toBeChecked();
+  await expect(pointToggle).toBeChecked();
   await expect(page.getByRole('combobox', { name: 'Visual mode' })).toHaveValue('RenderedView');
 });
 
-test('keeps configured work-preview point diameter stable when zoom changes', async ({ page }) => {
+test('uses RenderedView size defaults and applies configured values to preview and SVG export', async ({ page }) => {
+  await openPlayground(page);
+  const editor = page.getByRole('textbox', { name: 'RelGeo DSL source editor' });
+  await editor.fill(`version: 0.5
+scene:
+  unit: mm
+objects:
+  panel:
+    type: rect
+    size: [30, 20]
+    place:
+      topLeft: [10, 10]
+  outline:
+    type: rect
+    size: [10, 10]
+    place:
+      topLeft: [45, 10]
+  helper:
+    type: line
+    from: [10, 35]
+    to: [30, 35]
+    meta:
+      role: guide
+      visible: true
+  round_point:
+    type: point
+    at: [10, 45]
+    meta:
+      pointShape: circle
+      visible: true
+  cross_point:
+    type: point
+    at: [20, 45]
+    meta:
+      pointShape: cross
+      visible: true
+  measure:
+    type: dimension
+    kind: linear
+    from: [10, 5]
+    to: [30, 5]
+    offset: -4
+    text: "20 mm"
+    meta:
+      visible: true
+  caption:
+    type: text
+    content: "Rendered label"
+    at: [10, 55]
+    meta:
+      visible: true
+`);
+  await expect(page.getByRole('status', { name: /^READY/ })).toBeVisible({ timeout: 20_000 });
+
+  const settings = page.locator('.preview-display-settings');
+  await settings.locator('summary').click();
+  await settings.getByRole('tab', { name: 'RenderedView' }).click();
+  await expect(settings.getByRole('spinbutton', { name: 'RenderedView opacity' })).toHaveValue('1');
+  await expect(settings.getByRole('spinbutton', { name: 'RenderedView stroke width' })).toHaveValue('0.529');
+  await expect(settings.getByRole('spinbutton', { name: 'RenderedView helper stroke' })).toHaveValue('0.265');
+  await expect(settings.getByRole('spinbutton', { name: 'RenderedView point size' })).toHaveValue('2.117');
+  await expect(settings.getByRole('spinbutton', { name: 'RenderedView arrowhead size' })).toHaveValue('2.117');
+  await expect(settings.getByRole('spinbutton', { name: 'RenderedView font size' })).toHaveValue('8');
+
+  await settings.getByRole('spinbutton', { name: 'RenderedView opacity' }).fill('0.8');
+  await settings.getByRole('spinbutton', { name: 'RenderedView stroke width' }).fill('0.7');
+  await settings.getByRole('spinbutton', { name: 'RenderedView helper stroke' }).fill('0.3');
+  await settings.getByRole('spinbutton', { name: 'RenderedView point size' }).fill('3.2');
+  await settings.getByRole('spinbutton', { name: 'RenderedView arrowhead size' }).fill('2.5');
+  await settings.getByRole('spinbutton', { name: 'RenderedView font size' }).fill('10');
+  await settings.getByRole('textbox', { name: 'RenderedView fill' }).fill('#00aa00');
+  await settings.getByRole('textbox', { name: 'RenderedView dash pattern' }).fill('4 2');
+  await settings.locator('summary').click();
+
+  const panel = page.locator('.svg-inner-wrapper #panel');
+  const outline = page.locator('.svg-inner-wrapper #outline');
+  const helper = page.locator('.svg-inner-wrapper #helper');
+  const roundPoint = page.locator('.svg-inner-wrapper #round_point');
+  const crossPoint = page.locator('.svg-inner-wrapper #cross_point');
+  await expect(panel).toHaveAttribute('stroke-width', '0.7');
+  await expect(outline).toHaveAttribute('stroke-width', '0.7');
+  await expect(panel).toHaveAttribute('fill', '#00aa00');
+  await expect(panel).toHaveAttribute('opacity', '0.8');
+  await expect(panel).toHaveAttribute('stroke-dasharray', '4 2');
+  await expect(helper).toHaveAttribute('stroke-width', '0.3');
+  await expect(roundPoint).toHaveAttribute('r', '1.6');
+  await expect(crossPoint).toHaveAttribute('d', /18\.4 43\.4/);
+  const captionFontSize = await page.locator('.svg-inner-wrapper #caption').getAttribute('font-size');
+  expect(Number(captionFontSize)).toBeCloseTo(10 * (96 / 72), 8);
+  await expect(page.locator('.svg-inner-wrapper #measure path').first()).toHaveAttribute('d', /12\.5/);
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export SVG' }).click();
+  const download = await downloadPromise;
+  const exportPath = await download.path();
+  expect(exportPath).not.toBeNull();
+  const exportedSvg = await readFile(exportPath!, 'utf8');
+  expect(exportedSvg).toMatch(/width="[\d.]+mm" height="[\d.]+mm"/);
+  expect(exportedSvg).not.toMatch(/<rect[^>]*width="100%"[^>]*height="100%"/);
+  expect(exportedSvg).toMatch(/id="panel"[^>]*fill="#00aa00"[^>]*stroke-width="0\.7"/);
+  expect(exportedSvg).toMatch(/id="helper"[^>]*stroke-width="0\.3"/);
+  expect(exportedSvg).toMatch(/r="1\.6"[^>]*id="round_point"/);
+  expect(exportedSvg).toMatch(/d="[^"]*18\.4 43\.4[^"]*"[^>]*id="cross_point"/);
+  expect(exportedSvg).toMatch(/font-size="13\.333333333333332"/);
+  expect(exportedSvg).toContain('stroke-dasharray="4 2"');
+});
+
+test('RenderedView preview applies one point size to round and glyph shapes', async ({ page }) => {
+  await openPlayground(page);
+  const editor = page.getByRole('textbox', { name: 'RelGeo DSL source editor' });
+  await editor.fill(`version: 0.5
+scene:
+  unit: mm
+objects:
+  outline:
+    type: rect
+    size: [20, 10]
+    place:
+      topLeft: [5, 5]
+  round_point:
+    type: point
+    at: [10, 25]
+    meta:
+      pointShape: circle
+      visible: true
+  cross_point:
+    type: point
+    at: [25, 25]
+    meta:
+      pointShape: cross
+      visible: true
+  note:
+    type: annotation
+    text: Marker test
+    leader:
+      from: [35, 25]
+      to: [45, 25]
+    meta:
+      visible: true
+`);
+  await expect(page.getByRole('status', { name: /^READY/ })).toBeVisible({ timeout: 20_000 });
+
+  const settings = page.locator('.preview-display-settings');
+  await settings.locator('summary').click();
+  await settings.getByRole('tab', { name: 'RenderedView' }).click();
+  const strokeWidth = settings.getByRole('spinbutton', { name: 'RenderedView stroke width' });
+  const pointSize = settings.getByRole('spinbutton', { name: 'RenderedView point size' });
+  await strokeWidth.fill('0.7');
+  await pointSize.fill('3.2');
+  await settings.locator('summary').click();
+
+  const outline = page.locator('.svg-inner-wrapper #outline');
+  const roundPoint = page.locator('.svg-inner-wrapper #round_point');
+  const crossPoint = page.locator('.svg-inner-wrapper #cross_point');
+  const annotationMarker = page.locator('.svg-inner-wrapper circle[cx="35"][cy="25"]');
+  await expect(outline).toHaveAttribute('stroke-width', '0.7');
+  await expect(roundPoint).toHaveAttribute('r', '1.6');
+  await expect(crossPoint).toHaveAttribute('d', /23\.4 23\.4/);
+  await expect(annotationMarker).toHaveAttribute('r', '0.794');
+
+  await settings.locator('summary').click();
+  const markerSize = settings.getByRole('spinbutton', { name: 'RenderedView marker size' });
+  await markerSize.fill('3');
+  await settings.locator('summary').click();
+  await expect(annotationMarker).toHaveAttribute('r', '1.5');
+
+  await settings.locator('summary').click();
+  await pointSize.fill('4.2');
+  await settings.locator('summary').click();
+  await expect(roundPoint).toHaveAttribute('r', '2.1');
+  await expect(crossPoint).toHaveAttribute('d', /22\.9 22\.9/);
+});
+
+test('keeps configured work-preview point size stable when zoom changes', async ({ page }) => {
   await openPlayground(page);
   await page.getByRole('textbox', { name: 'RelGeo DSL source editor' }).fill(`version: 0.5
 scene:
@@ -207,7 +395,7 @@ views:
   await settings.locator('summary').click();
   await settings.getByRole('tab', { name: 'Linework' }).click();
   await settings.getByRole('checkbox', { name: 'Show point' }).check();
-  await settings.getByRole('spinbutton', { name: 'Point diameter' }).fill('12');
+  await settings.getByRole('spinbutton', { name: 'Point size' }).fill('12');
   await settings.locator('summary').click();
 
   const point = page.locator('.svg-inner-wrapper [data-role="point"]#sample_point');
@@ -237,7 +425,7 @@ views:
   }).toBeLessThan(0.75);
 });
 
-test('keeps dimension captions at the configured size and linework color across scale and zoom', async ({ page }) => {
+test('keeps dimension captions at the configured size and theme ink across scale and zoom', async ({ page }) => {
   await openPlayground(page);
   const editor = page.getByRole('textbox', { name: 'RelGeo DSL source editor' });
   const source = `version: 0.5
@@ -305,12 +493,6 @@ views:
   await settings.getByRole('spinbutton', { name: 'Auxiliary text size' }).fill('18');
   await settings.getByRole('spinbutton', { name: 'Helper stroke' }).fill('4');
   await settings.getByRole('combobox', { name: 'Line rendering' }).selectOption('Relative');
-  await settings.locator('input[type="color"][aria-label="Linework color"]').evaluate((input) => {
-    const colorInput = input as HTMLInputElement;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(colorInput, '#ff0000');
-    colorInput.dispatchEvent(new Event('input', { bubbles: true }));
-    colorInput.dispatchEvent(new Event('change', { bubbles: true }));
-  });
   await settings.locator('summary').click();
 
   const caption = page.locator('.canvas-overlay text').filter({ hasText: '40 mm' }).first();
@@ -335,11 +517,19 @@ views:
   await expect(diagonalCaption).toHaveAttribute('data-screen-space-size', 'text');
   await expect(annotation).toHaveAttribute('data-screen-space-size', 'text');
   await expect(objectLabel).toHaveAttribute('data-screen-space-size', 'text');
-  await expect(caption).toHaveAttribute('fill', '#ff0000');
-  await expect(verticalCaption).toHaveAttribute('fill', '#ff0000');
-  await expect(diagonalCaption).toHaveAttribute('fill', '#ff0000');
-  await expect(annotation).toHaveAttribute('fill', '#ff0000');
-  await expect(objectLabel).toHaveAttribute('fill', '#ff0000');
+  const themeInk = await page.locator('html').evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--ink)';
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  await expect(caption).toHaveCSS('fill', themeInk);
+  await expect(verticalCaption).toHaveCSS('fill', themeInk);
+  await expect(diagonalCaption).toHaveCSS('fill', themeInk);
+  await expect(annotation).toHaveCSS('fill', themeInk);
+  await expect(objectLabel).toHaveCSS('fill', themeInk);
   await expect(caption).toHaveAttribute('font-size', '24');
   await expect(verticalCaption).toHaveAttribute('font-size', '24');
   await expect(diagonalCaption).toHaveAttribute('font-size', '24');

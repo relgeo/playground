@@ -92,6 +92,15 @@ describe('Playground display policy boundary', () => {
       format: 'svg',
       target: { sheetId: 'main' },
       visibility: { roles: { construction: false, point: false, dimension: true, annotation: true } },
+      style: {
+        opacity: 1,
+        strokeWidth: 0.529,
+        helperStrokeWidth: 0.265,
+        pointSize: 2.117,
+        arrowheadSize: 2.117,
+        markerSize: 1.588,
+        fontSize: 8 * (96 / 72),
+      },
       metadata: undefined,
     });
     expect(exportConfig.visibility?.overlays).toBeUndefined();
@@ -125,6 +134,23 @@ describe('Playground display policy boundary', () => {
     expect(toPreviewConfig(preferences).visibility?.roles).toMatchObject({ point: true });
     expect(toExportConfig(preferences).visibility?.roles).toMatchObject({ construction: true, annotation: false });
     expect(toExportConfig(preferences).visibility?.roles).not.toHaveProperty('point', true);
+  });
+
+  it('uses populated physical RenderedView defaults in preview and SVG export', () => {
+    const preferences = normalizeDisplayPreferences({});
+    const previewStyle = toPreviewConfig(preferences).renderedStyle;
+    const exportStyle = toExportConfig(preferences).style;
+
+    expect(previewStyle).toMatchObject({
+      opacity: 1,
+      strokeWidth: 0.529,
+      helperStrokeWidth: 0.265,
+      pointSize: 2.117,
+      arrowheadSize: 2.117,
+      markerSize: 1.588,
+      fontSize: 8 * (96 / 72),
+    });
+    expect(exportStyle).toEqual(previewStyle);
   });
 
   it('uses work-mode overlay toggles for dimension and annotation roles', () => {
@@ -200,6 +226,10 @@ describe('Playground display policy boundary', () => {
       fill: 'none',
       opacity: 0.6,
       strokeWidth: 2.5,
+      helperStrokeWidth: 0.265,
+      pointSize: 2.117,
+      arrowheadSize: 2.117,
+      markerSize: 1.588,
       dash: '4 2',
       fontSize: 16 * (96 / 72),
     });

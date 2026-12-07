@@ -1327,7 +1327,10 @@ function App() {
         request: toExportRenderRequest(activeDisplayPreferences),
       });
       const blob = new Blob([exportSvg], { type: 'image/svg+xml' });
-      triggerBlobDownload(blob, getExportFileName(selectedExample, effectiveSheetId, isPrintMode));
+      triggerBlobDownload(
+        blob,
+        getExportFileName(activeLocalDocument?.name ?? selectedExample, effectiveSheetId, isPrintMode),
+      );
       setActionFeedback({ tone: 'success', message: 'SVG exported.' });
     } catch (e) {
       console.error('Failed to export SVG', e);

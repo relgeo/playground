@@ -1676,6 +1676,10 @@ button:disabled {
   background: var(--panel-strong);
 }
 
+.svg-wrapper.rendered-view-paper {
+  background: #fff;
+}
+
 .svg-wrapper svg {
   display: block;
   max-width: 100%;
