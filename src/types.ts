@@ -45,6 +45,7 @@ export interface WorkerRequest extends WorkerDocumentIdentity {
   showDimensions?: boolean;
   showAnnotations?: boolean;
   showAnchors?: boolean;
+  showAnchorPoints?: boolean;
   showBoundingBox?: boolean;
   showLabels?: boolean;
   hiddenRoles?: string[];

@@ -32,15 +32,26 @@ export function getNextPrintModeForSheetSelection(
 }
 
 export function getExportFileName(
-  selectedExample: string,
+  documentName: string,
   selectedSheetId: string | null,
   isPrintMode: boolean
 ): string {
+  const fileStem = documentName
+    .trim()
+    .replace(/\.(?:svg|ya?ml)$/i, '')
+    .replace(/[^a-z0-9._-]+/gi, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '') || 'untitled';
+
   if (isPrintMode && selectedSheetId) {
-    return `relgeo-${selectedExample}-${selectedSheetId}.svg`;
+    const sheetStem = selectedSheetId
+      .replace(/[^a-z0-9._-]+/gi, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '') || 'sheet';
+    return `relgeo-${fileStem}-${sheetStem}.svg`;
   }
 
-  return `relgeo-${selectedExample}.svg`;
+  return `relgeo-${fileStem}.svg`;
 }
 
 export function getSheetPreviewEntryTarget(

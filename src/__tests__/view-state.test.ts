@@ -42,6 +42,15 @@ describe('playground view state helpers', () => {
     );
   });
 
+  it('uses a renamed document name as the export filename stem', () => {
+    expect(getExportFileName('Pola Dasa Busana Wan', null, false)).toBe(
+      'relgeo-Pola-Dasa-Busana-Wan.svg'
+    );
+    expect(getExportFileName('Pola Dasa Busana Wan.yaml', 'lembar depan', true)).toBe(
+      'relgeo-Pola-Dasa-Busana-Wan-lembar-depan.svg'
+    );
+  });
+
   it('offers a first-sheet entry target only while still in model preview', () => {
     expect(
       getSheetPreviewEntryTarget(['drawing1', 'drawing2'], null, false)

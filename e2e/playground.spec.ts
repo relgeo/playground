@@ -367,6 +367,25 @@ test('imports a YAML file into My Files', async ({ page }) => {
   expect(download.suggestedFilename()).toBe('imported-plan.yaml');
 });
 
+test('uses the renamed local file name for SVG export', async ({ page }) => {
+  await openPlayground(page);
+
+  await openFileActions(page);
+  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await waitForReady(page);
+
+  await openFileActions(page);
+  page.once('dialog', (dialog) => dialog.accept('Pola Dasa Busana Wan'));
+  await page.getByRole('button', { name: 'Rename', exact: true }).click();
+  await expect(page.locator('select[aria-label="Choose source file"] option:checked'))
+    .toHaveText('Pola Dasa Busana Wan');
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export SVG' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('relgeo-Pola-Dasa-Busana-Wan.svg');
+});
+
 test('keeps a new file in memory when workspace storage fails', async ({ page }) => {
   await page.addInitScript(() => {
     const nativeTransaction = IDBDatabase.prototype.transaction;

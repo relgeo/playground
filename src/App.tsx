@@ -53,6 +53,7 @@ import { getProfileOverrides } from './parameter-controls';
 import {
   DEFAULT_DISPLAY_PREFERENCES,
   DEFAULT_MODE_DISPLAY_PREFERENCES,
+  DEFAULT_WORK_MODE_DISPLAY_PREFERENCES,
   persistDisplayPreferences,
   readDisplayPreferences,
   toExportRenderRequest,
@@ -294,8 +295,12 @@ function App() {
   const showBoundingBox = displayPreferences.overlays.bounds;
   const showSegments = displayPreferences.showSegments;
   const hiddenRoles = useMemo(() => new Set(
-    Object.entries(displayPreferences.documentRoles).filter(([, visible]) => !visible).map(([role]) => role),
-  ), [displayPreferences.documentRoles]);
+    Object.entries(displayPreferences.documentRoles)
+      .filter(([role, visible]) => !visible && (
+        displayPreferences.mode === 'RenderedView' || (role !== 'dimension' && role !== 'annotation')
+      ))
+      .map(([role]) => role),
+  ), [displayPreferences.documentRoles, displayPreferences.mode]);
   const previewOverlay = useMemo(() => ({
     showAnchors,
     showBoundingBoxes: showBoundingBox,
@@ -716,25 +721,25 @@ function App() {
   const activeDisplayPreferences = useMemo<DisplayPreferences>(() => {
     const documentRoles = { ...displayPreferences.documentRoles };
     for (const role of hiddenRoles) documentRoles[role] = false;
-    if (!showDimensions) documentRoles.dimension = false;
-    if (!showAnnotations) documentRoles.annotation = false;
 
     return {
       ...displayPreferences,
       target: activePreviewTarget,
+      // Linework uses the active theme ink instead of a persisted fixed color.
+      lineworkColor: 'var(--ink)',
       documentRoles,
       overlays: {
         ...displayPreferences.overlays,
         // Browser SVG overlays own model-preview interaction. Renderer
         // overlays are enabled only for the sheet/physical route so the two
         // layers cannot double-render anchors or labels.
-        enabled: visiblePrintMode && displayPreferences.overlays.enabled,
-        anchors: visiblePrintMode && showAnchors,
-        labels: visiblePrintMode && showLabels,
-        bounds: visiblePrintMode && showBoundingBox,
+        enabled: displayPreferences.mode !== 'RenderedView' && visiblePrintMode && displayPreferences.overlays.enabled,
+        anchors: displayPreferences.mode !== 'RenderedView' && visiblePrintMode && showAnchors,
+        labels: displayPreferences.mode !== 'RenderedView' && visiblePrintMode && showLabels,
+        bounds: displayPreferences.mode !== 'RenderedView' && visiblePrintMode && showBoundingBox,
       },
     };
-  }, [activePreviewTarget, displayPreferences, hiddenRoles, showAnnotations, showAnchors, showBoundingBox, showDimensions, showLabels, visiblePrintMode]);
+  }, [activePreviewTarget, displayPreferences, hiddenRoles, showAnchors, showBoundingBox, showLabels, visiblePrintMode]);
   const selectedRelatedObjectIds = useMemo(() => {
     if (!visibleSelectedObjectId || !displayDoc?.objects || !displayResolvedData?.objects) return [];
 
@@ -850,11 +855,12 @@ function App() {
       profile: selectedProfile,
       overrides: paramOverrides,
       selectedSheetId: effectiveSheetId,
-      showDimensions: isPrintMode ? showDimensions : false,
-      showAnnotations: isPrintMode ? showAnnotations : false,
-      showAnchors: isPrintMode ? showAnchors : false,
-      showBoundingBox: isPrintMode ? showBoundingBox : false,
-      showLabels: isPrintMode ? showLabels : false,
+      showDimensions: isPrintMode && visualMode !== 'RenderedView' ? showDimensions : false,
+      showAnnotations: isPrintMode && visualMode !== 'RenderedView' ? showAnnotations : false,
+      showAnchors: isPrintMode && visualMode !== 'RenderedView' ? showAnchors : false,
+      showAnchorPoints: visualMode !== 'RenderedView' && showAnchors,
+      showBoundingBox: isPrintMode && visualMode !== 'RenderedView' ? showBoundingBox : false,
+      showLabels: isPrintMode && visualMode !== 'RenderedView' ? showLabels : false,
       hiddenRoles: Array.from(hiddenRoles),
       nonScalingStroke: isPrintMode ? undefined : false,
       renderRequest: toPreviewRenderRequest(activeDisplayPreferences),
@@ -867,7 +873,7 @@ function App() {
       // Lifecycle callbacks own user-visible failures; the promise is kept
       // rejected for callers/tests without creating an unhandled rejection.
     });
-  }, [activeDisplayPreferences, deferredCode, paramOverrides, selectedProfile, effectiveSheetId, isPrintMode, showDimensions, showAnnotations, showAnchors, showBoundingBox, showLabels, hiddenRoles, activeDocumentId, isSharedDraft, selectedExample]);
+  }, [activeDisplayPreferences, deferredCode, paramOverrides, selectedProfile, effectiveSheetId, isPrintMode, visualMode, showDimensions, showAnnotations, showAnchors, showBoundingBox, showLabels, hiddenRoles, activeDocumentId, isSharedDraft, selectedExample]);
 
   const applyExampleChange = (key: string) => {
     startTransition(() => {
@@ -1321,7 +1327,10 @@ function App() {
         request: toExportRenderRequest(activeDisplayPreferences),
       });
       const blob = new Blob([exportSvg], { type: 'image/svg+xml' });
-      triggerBlobDownload(blob, getExportFileName(selectedExample, effectiveSheetId, isPrintMode));
+      triggerBlobDownload(
+        blob,
+        getExportFileName(activeLocalDocument?.name ?? selectedExample, effectiveSheetId, isPrintMode),
+      );
       setActionFeedback({ tone: 'success', message: 'SVG exported.' });
     } catch (e) {
       console.error('Failed to export SVG', e);
@@ -1345,11 +1354,14 @@ function App() {
   }, [requestFitAll, setDisplayPreference]);
 
   const handleResetDisplaySettings = useCallback((mode: PlaygroundMode) => {
+    const defaults = mode === 'RenderedView'
+      ? DEFAULT_MODE_DISPLAY_PREFERENCES
+      : DEFAULT_WORK_MODE_DISPLAY_PREFERENCES;
     updateModeSettings(mode, {
-      ...DEFAULT_MODE_DISPLAY_PREFERENCES,
-      documentRoles: { ...DEFAULT_MODE_DISPLAY_PREFERENCES.documentRoles },
-      exportStyle: { ...DEFAULT_MODE_DISPLAY_PREFERENCES.exportStyle },
-      overlays: { ...DEFAULT_MODE_DISPLAY_PREFERENCES.overlays },
+      ...defaults,
+      documentRoles: { ...defaults.documentRoles },
+      exportStyle: { ...defaults.exportStyle },
+      overlays: { ...defaults.overlays },
     });
   }, [updateModeSettings]);
 
@@ -1815,6 +1827,8 @@ function App() {
                 markerSize={displayPreferences.markerSize}
                 pointSize={displayPreferences.pointSize}
                 nonObjectTextSize={displayPreferences.nonObjectTextSize}
+                visualMode={displayPreferences.mode}
+                lineworkColor={activeDisplayPreferences.lineworkColor}
                 selectedObjectId={visibleSelectedObjectId}
                 relatedObjectIds={selectedRelatedObjectIds}
                 onSelectObject={handleSelectObject}

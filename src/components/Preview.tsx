@@ -2,6 +2,7 @@ import { useCallback, useRef, useEffect, useLayoutEffect, useState, type Pointer
 import { applyTransformPipeline, getObjectBoundingBox, calculateBoundingBox } from '@relgeo/core';
 import type { ConstraintViolation, RelGeoError, ResolvedScene, ResolvedObject, ResolvedPath, ResolvedPolygon, ResolvedDimension, ResolvedAnnotation, ResolvedTransform } from '@relgeo/core';
 import type { DragState, OverlayConfig, PreviewLineMode } from '../types';
+import type { PlaygroundMode } from '../display-policy';
 import { ICONS } from './Icons';
 import {
   getPreviewStageHint,
@@ -68,6 +69,8 @@ interface PreviewProps {
   markerSize?: number;
   pointSize?: number;
   nonObjectTextSize?: number;
+  visualMode?: PlaygroundMode;
+  lineworkColor?: string;
   selectedObjectId?: string | null;
   relatedObjectIds?: string[];
   onSelectObject?: (objectId: string | null) => void;
@@ -115,6 +118,8 @@ export function Preview({
   markerSize = 5,
   pointSize = 8,
   nonObjectTextSize = 12,
+  visualMode = 'RenderedView',
+  lineworkColor = 'var(--ink)',
   selectedObjectId = null,
   relatedObjectIds = [],
   onSelectObject,
@@ -256,7 +261,7 @@ export function Preview({
   }, [pan.x, pan.y]);
 
   useEffect(() => {
-    if (isPrintMode || !stageRef.current || !resolvedData || !svgContent) return;
+    if (isPrintMode || visualMode === 'RenderedView' || !stageRef.current || !resolvedData || !svgContent) return;
 
     const stage = stageRef.current;
     const strokeNodes = Array.from(
@@ -272,7 +277,12 @@ export function Preview({
 
     const sceneUnitToCssPxAt100 = screenScale.pxPerSceneUnit;
     const isHelperRole = (role: string | null) => (
-      role === 'construction' || role === 'guide' || role === 'centerline' || role === 'hidden'
+      role === 'construction'
+      || role === 'guide'
+      || role === 'centerline'
+      || role === 'hidden'
+      || role === 'dimension'
+      || role === 'annotation'
     );
 
     for (const node of strokeNodes) {
@@ -280,35 +290,56 @@ export function Preview({
       const baseStrokeWidth = Number(node.getAttribute('data-preview-stroke-width') ?? '0');
 
       const role = node.getAttribute('data-role');
-      const configuredWidth = isHelperRole(role) ? helperStrokeWidth : geometryStrokeWidth;
+      const helperRole = isHelperRole(role);
+      const configuredWidth = helperRole ? helperStrokeWidth : geometryStrokeWidth;
       let targetScreenPx = configuredWidth > 0 ? configuredWidth : 1;
-      if (previewLineMode === 'physical-relative' && source === 'explicit' && baseStrokeWidth > 0) {
+      if (!helperRole && previewLineMode === 'physical-relative' && source === 'explicit' && baseStrokeWidth > 0) {
         targetScreenPx = baseStrokeWidth * sceneUnitToCssPxAt100;
       }
 
       node.style.strokeWidth = `${targetScreenPx}px`;
       node.style.vectorEffect = 'non-scaling-stroke';
     }
-  }, [geometryStrokeWidth, helperStrokeWidth, isPrintMode, previewLineMode, resolvedData, selectedSheetId, svgContent, zoom]);
+  }, [geometryStrokeWidth, helperStrokeWidth, isPrintMode, previewLineMode, resolvedData, selectedSheetId, svgContent, visualMode, zoom]);
 
   useLayoutEffect(() => {
-    if (isPrintMode || !stageRef.current || !svgContent) return;
+    if (isPrintMode || visualMode === 'RenderedView' || !stageRef.current || !svgContent) return;
 
     const stage = stageRef.current;
     let frame = 0;
-    const syncPointScreenSize = () => {
+    const syncScreenSpaceSize = () => {
       frame = 0;
-      const screenSpaceElements = Array.from(stage.querySelectorAll<SVGGraphicsElement>(
-        '.svg-inner-wrapper [data-role="point"], .svg-inner-wrapper [data-screen-space-size]',
-      ));
+      // data-role describes a semantic drawing role (final, guide, etc.); it
+      // does not identify the geometry type. Resolve authored point ids from
+      // the scene model so their configured display size also works when a
+      // point uses a role such as `final` or `guide`.
+      const pointObjectIds = new Set<string>();
+      const collectPointIds = (objects: Record<string, ResolvedObject> | undefined) => {
+        for (const [id, object] of Object.entries(objects ?? {})) {
+          if (object.type === 'point') pointObjectIds.add(id);
+        }
+      };
+      collectPointIds(resolvedData?.objects);
+      for (const view of Object.values(resolvedData?.views ?? {})) {
+        collectPointIds(view.objects);
+      }
+
+      const svg = stage.querySelector('.svg-inner-wrapper > svg');
+      const authoredPointNodes = svg
+        ? Array.from(svg.querySelectorAll<SVGGraphicsElement>('[id]')).filter((node) => pointObjectIds.has(node.id))
+        : [];
+      const screenSpaceElements = Array.from(new Set([
+        ...authoredPointNodes,
+        ...stage.querySelectorAll<SVGGraphicsElement>('[data-role="anchor-point"], [data-screen-space-size]'),
+      ]));
 
       for (const screenSpaceElement of screenSpaceElements) {
         let wrapper = screenSpaceElement.parentElement as SVGGElement | null;
-        if (!wrapper?.hasAttribute('data-point-screen-space-wrapper')) {
+        if (!wrapper?.hasAttribute('data-screen-space-wrapper')) {
           const parent = screenSpaceElement.parentNode;
           if (!parent) continue;
           wrapper = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-          wrapper.setAttribute('data-point-screen-space-wrapper', 'true');
+          wrapper.setAttribute('data-screen-space-wrapper', 'true');
           parent.insertBefore(wrapper, screenSpaceElement);
           wrapper.appendChild(screenSpaceElement);
         }
@@ -325,20 +356,30 @@ export function Preview({
           continue;
         }
         const screenBounds = screenSpaceElement.getBoundingClientRect();
-        const isAuthoredPoint = screenSpaceElement.getAttribute('data-role') === 'point';
+        const isAnchorPoint = screenSpaceElement.getAttribute('data-role') === 'anchor-point';
+        const isAuthoredPoint = !isAnchorPoint && pointObjectIds.has(screenSpaceElement.id);
         const currentPointSize = Math.max(screenBounds.width, screenBounds.height);
-        const pointCompensation = isAuthoredPoint && currentPointSize > 0
-          ? pointSize / currentPointSize
+        const targetPointSize = isAnchorPoint ? markerSize : pointSize;
+        const pointCompensation = (isAuthoredPoint || isAnchorPoint) && currentPointSize > 0
+          ? targetPointSize / currentPointSize
           : null;
         const matrixScale = Math.hypot(matrix.a, matrix.b);
+        // Project the local box through the element's full SVG matrix before
+        // comparing it with its viewport box. Comparing the unrotated local
+        // width/height directly to the rotated viewport bounds makes vertical
+        // captions appear tiny because those axes have exchanged lengths.
+        const projectedWidth = Math.abs(matrix.a) * bounds.width
+          + Math.abs(matrix.c) * bounds.height;
+        const projectedHeight = Math.abs(matrix.b) * bounds.width
+          + Math.abs(matrix.d) * bounds.height;
         // getScreenCTM() omits CSS transforms applied by the HTML camera
-        // wrapper in some browsers. Compare the SVG-local geometry to its
-        // actual viewport bounds so that camera zoom is included as well.
-        const boundsScale = Math.max(
-          bounds.width > 0 ? screenBounds.width / bounds.width : 0,
-          bounds.height > 0 ? screenBounds.height / bounds.height : 0,
+        // wrapper in some browsers. The ratios below recover that additional
+        // viewport scale after accounting for SVG rotation and transforms.
+        const cameraScale = Math.max(
+          projectedWidth > 0 ? screenBounds.width / projectedWidth : 0,
+          projectedHeight > 0 ? screenBounds.height / projectedHeight : 0,
         );
-        const screenScale = Math.max(matrixScale, boundsScale);
+        const screenScale = matrixScale * (cameraScale > 0 ? cameraScale : 1);
         if (!Number.isFinite(screenScale) || screenScale <= 0) continue;
         const compensationScale = pointCompensation ?? (1 / screenScale);
         const centerX = bounds.x + bounds.width / 2;
@@ -350,10 +391,10 @@ export function Preview({
       }
     };
     const scheduleSync = () => {
-      if (!frame) frame = window.requestAnimationFrame(syncPointScreenSize);
+      if (!frame) frame = window.requestAnimationFrame(syncScreenSpaceSize);
     };
 
-    syncPointScreenSize();
+    syncScreenSpaceSize();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleSync);
     observer?.observe(stage);
     const svg = stage.querySelector('.svg-inner-wrapper > svg');
@@ -363,7 +404,7 @@ export function Preview({
       if (frame) window.cancelAnimationFrame(frame);
       observer?.disconnect();
     };
-  }, [isPrintMode, pointSize, selectedSheetId, svgContent, zoom]);
+  }, [isPrintMode, lineworkColor, markerSize, nonObjectTextSize, pointSize, resolvedData, selectedSheetId, svgContent, visualMode, zoom]);
 
   useEffect(() => {
     if (!selectedObjectId || !stageRef.current || !svgContent) return;
@@ -482,7 +523,7 @@ export function Preview({
 
     if (obj.type === 'point') {
       if (typeof obj.x !== 'number' || typeof obj.y !== 'number') return null;
-      return { x: obj.x, y: obj.y - 8 };
+      return { x: obj.x, y: obj.y };
     }
     if (obj.type === 'circle' || obj.type === 'rect' || obj.type === 'arc') {
       if (!obj.center || typeof obj.center.x !== 'number' || typeof obj.center.y !== 'number') return null;
@@ -490,17 +531,17 @@ export function Preview({
     }
     if (obj.type === 'line') {
       if (!obj.start || !obj.end || typeof obj.start.x !== 'number' || typeof obj.start.y !== 'number' || typeof obj.end.x !== 'number' || typeof obj.end.y !== 'number') return null;
-      return { x: (obj.start.x + obj.end.x) / 2, y: (obj.start.y + obj.end.y) / 2 - 6 };
+      return { x: (obj.start.x + obj.end.x) / 2, y: (obj.start.y + obj.end.y) / 2 };
     }
     if (obj.type === 'path' || obj.type === 'polygon') {
       if (obj.segments && obj.segments.length > 0 && obj.segments[0] && typeof obj.segments[0].x2 === 'number' && typeof obj.segments[0].y2 === 'number') {
-        return { x: obj.segments[0].x2, y: obj.segments[0].y2 - 10 };
+        return { x: obj.segments[0].x2, y: obj.segments[0].y2 };
       }
     }
     return null;
   };
 
-  const getAbsoluteLabelPosition = (id: string, obj: ResolvedObject, objectsMap: Record<string, ResolvedObject>, parentMap: Map<string, string>) => {
+  const getAbsoluteLabelPosition = (id: string, obj: ResolvedObject, objectsMap: Record<string, ResolvedObject>, parentMap: Map<string, string>, gapSceneUnits: number, orientationSign: number) => {
     const localPos = getLabelPosition(obj);
     if (!localPos) return null;
     
@@ -514,8 +555,10 @@ export function Preview({
       currentId = parentMap.get(currentId);
     }
     
-    if (accumulated.length === 0) return localPos;
-    return applyTransformPipeline(localPos, accumulated);
+    const absolutePos = accumulated.length === 0
+      ? localPos
+      : applyTransformPipeline(localPos, accumulated);
+    return { x: absolutePos.x, y: absolutePos.y - gapSceneUnits * orientationSign };
   };
 
   const getObjectAnchors = (obj: ResolvedObject): Record<string, { x: number, y: number }> => {
@@ -553,7 +596,7 @@ export function Preview({
     const rData = resolvedData;
     if (!rData || !rData.bbox || !rData.objects) return null;
 
-    if (isPrintMode) return null;
+    if (isPrintMode || visualMode === 'RenderedView') return null;
 
     const presentation = getPreviewPresentationGeometry(rData);
 
@@ -562,9 +605,11 @@ export function Preview({
     const screenScale = computePreviewScreenScale(logicalFrame, physicalFrame, zoom);
     if (!screenScale) return null;
 
-    // Overlay primitives are authored in "screen-ish" units and then converted back
-    // into scene units so they remain visually stable on screen.
-    const s = screenScale.sceneUnitsPerPx;
+    // Overlay primitives are authored in screen pixels and converted to scene
+    // units. The presentation transform applies scene.scaleFactor afterward, so
+    // include its inverse here to keep strokes and markers stable on screen.
+    const sceneScaleFactor = Math.max(rData.scaleFactor ?? 1, 0.0001);
+    const s = screenScale.sceneUnitsPerPx / sceneScaleFactor;
     const auxiliaryTextSizePx = nonObjectTextSize * (96 / 72);
 
     const parentMap = new Map<string, string>();
@@ -586,8 +631,16 @@ export function Preview({
 
             // Pass parentMap to getBoundingBox so it uses the world-space bounding box
             const bbox = getBoundingBox(id, obj, parentMap);
-            const labelPos = getAbsoluteLabelPosition(id, obj, objectsMap, parentMap);
-            
+            // Convert the 5 CSS-pixel label gap back into pre-presentation scene
+            // units. The outer presentation transform applies scene.scaleFactor,
+            // so compensate for it here. Apply the gap after object transforms so
+            // zoom, scene scale, and object scale don't change its screen spacing.
+            const labelGapSceneUnits = ['point', 'line', 'path', 'polygon'].includes(obj.type)
+              ? 5 * s
+              : 0;
+            const orientationSign = rData.orientation === 'y-up' ? -1 : 1;
+            const labelPos = getAbsoluteLabelPosition(id, obj, objectsMap, parentMap, labelGapSceneUnits, orientationSign);
+
             return (
               <g key={id} data-overlay-object-id={id}>
                 {/* Bounding box layer */}
@@ -648,7 +701,13 @@ export function Preview({
                       
                       return (
                         <g key={idx} transform={`translate(${midX}, ${midY}) scale(${s})`}>
-                          <circle cx={0} cy={0} r="3.5" fill="var(--ink)" />
+                          <circle
+                            cx={0}
+                            cy={0}
+                            r="7"
+                            fill="var(--ink)"
+                            data-screen-space-size="marker"
+                          />
                           <g transform={rData.orientation === 'y-up' ? 'scale(1, -1)' : ''}>
                             <text
                               x={0}
@@ -658,6 +717,7 @@ export function Preview({
                               fill="white"
                               fontWeight="bold"
                               textAnchor="middle"
+                              data-screen-space-size="text"
                             >
                               {idx}
                             </text>
@@ -697,7 +757,7 @@ export function Preview({
                           className="overlay-interactive overlay-anchor"
                           role="button"
                           tabIndex={0}
-                          aria-label={`${anchorName} anchor for ${id} at ${x.toFixed(1)}, ${y.toFixed(1)}`}
+                          aria-label={`${anchorName} anchor point for ${id} at ${x.toFixed(1)}, ${y.toFixed(1)}`}
                           aria-pressed={selectedObjectId === id}
                           onPointerEnter={() => setHoveredAnchor({ objectId: id, name: anchorName, x, y })}
                           onPointerLeave={() => setHoveredAnchor(null)}
@@ -724,7 +784,7 @@ export function Preview({
 
                 {/* Text labels layer */}
                 {overlay.showLabels && labelPos && (
-                  <g 
+                  <g
                     transform={`translate(${labelPos.x}, ${labelPos.y})${rData.orientation === 'y-up' ? ' scale(1, -1)' : ''} scale(${s})`}
                     className="overlay-interactive"
                     onPointerDown={(event) => {
@@ -732,25 +792,15 @@ export function Preview({
                       onSelectObject?.(id);
                     }}
                   >
-                    <rect
-                      x={-(id.length * 1.2 + 2)}
-                      y={-3.2}
-                      width={id.length * 2.4 + 4}
-                      height={4}
-                      rx="1"
-                      fill={selectedObjectId === id ? 'var(--brand)' : isRelated ? 'var(--accent)' : 'var(--ink)'}
-                      stroke={selectedObjectId === id || isRelated ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 255, 255, 0.2)'}
-                      strokeWidth={0.3}
-                      opacity={selectedObjectId === id || isRelated ? '0.9' : '0.75'}
-                    />
                     <text
                       x={0}
-                      y={-0.3}
+                      y={0}
                       fontSize={auxiliaryTextSizePx}
                       fontFamily="var(--font-mono)"
-                      fill="white"
+                      fill={visualMode === 'Linework' ? lineworkColor : 'var(--ink)'}
                       fontWeight="600"
                       textAnchor="middle"
+                      data-screen-space-size="text"
                     >
                       {id}
                     </text>
@@ -785,9 +835,9 @@ export function Preview({
                         const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
                         
                         return (
-                          <g stroke="var(--brand)" fill="var(--brand)" strokeWidth={0.5 * s}>
-                            <line x1={from.x} y1={from.y} x2={p1.x + nx * 2 * s} y2={p1.y + ny * 2 * s} strokeWidth={0.25 * s} strokeDasharray={`${s},${s}`} />
-                            <line x1={to.x} y1={to.y} x2={p2.x + nx * 2 * s} y2={p2.y + ny * 2 * s} strokeWidth={0.25 * s} strokeDasharray={`${s},${s}`} />
+                          <g stroke={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} fill={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} strokeWidth={helperStrokeWidth * s}>
+                            <line x1={from.x} y1={from.y} x2={p1.x + nx * 2 * s} y2={p1.y + ny * 2 * s} strokeDasharray={`${s},${s}`} />
+                            <line x1={to.x} y1={to.y} x2={p2.x + nx * 2 * s} y2={p2.y + ny * 2 * s} strokeDasharray={`${s},${s}`} />
                             <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} />
                             <circle cx={p1.x} cy={p1.y} r={0.8 * s} />
                             <circle cx={p2.x} cy={p2.y} r={0.8 * s} />
@@ -798,10 +848,11 @@ export function Preview({
                                 fontSize={auxiliaryTextSizePx}
                                 fontFamily="var(--font-mono)"
                                 fontWeight="600"
-                                fill="var(--brand)"
+                                fill={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'}
                                 stroke="var(--panel-strong)"
                                 strokeWidth="0.8"
                                 paintOrder="stroke"
+                                data-screen-space-size="text"
                               >
                                 {dim.text}
                               </text>
@@ -831,13 +882,13 @@ export function Preview({
                         const elbowX = textX + 15 * s;
 
                         return (
-                          <g stroke="var(--brand)" fill="var(--brand)" strokeWidth={0.5 * s}>
+                          <g stroke={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} fill={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} strokeWidth={helperStrokeWidth * s}>
                             <line x1={dim.kind === 'radius' ? cx : cx - r * ux} y1={dim.kind === 'radius' ? cy : cy - r * uy} x2={px} y2={py} />
                             <circle cx={px} cy={py} r={0.8 * s} />
                             {dim.kind === 'diameter' && <circle cx={cx - r * ux} cy={cy - r * uy} r={0.8 * s} />}
-                            <path d={`M ${px} ${py} L ${textX} ${textY} L ${elbowX} ${textY}`} fill="none" strokeWidth={0.5 * s} />
+                            <path d={`M ${px} ${py} L ${textX} ${textY} L ${elbowX} ${textY}`} fill="none" />
                             <g transform={`translate(${elbowX + 2*s}, ${textY})${rData.orientation === 'y-up' ? ' scale(1, -1)' : ''} scale(${s})`}>
-                              <text x={0} y={0} textAnchor="start" alignmentBaseline="middle" fontSize={auxiliaryTextSizePx} fontFamily="var(--font-mono)" fontWeight="600" fill="var(--brand)" stroke="var(--panel-strong)" strokeWidth="0.8" paintOrder="stroke">{dim.text}</text>
+                              <text x={0} y={0} textAnchor="start" alignmentBaseline="middle" fontSize={auxiliaryTextSizePx} fontFamily="var(--font-mono)" fontWeight="600" fill={visualMode === 'Linework' ? lineworkColor : 'var(--brand)'} stroke="var(--panel-strong)" strokeWidth="0.8" paintOrder="stroke" data-screen-space-size="text">{dim.text}</text>
                             </g>
                           </g>
                         );
@@ -857,7 +908,7 @@ export function Preview({
                       const { from, to } = ann.leader;
                       
                       return (
-                        <g stroke="var(--accent)" fill="var(--accent)" strokeWidth={0.5 * s}>
+                        <g stroke={visualMode === 'Linework' ? lineworkColor : 'var(--accent)'} fill={visualMode === 'Linework' ? lineworkColor : 'var(--accent)'} strokeWidth={helperStrokeWidth * s}>
                           <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
                           <circle cx={from.x} cy={from.y} r={0.8 * s} />
                           <g transform={`translate(${to.x}, ${to.y})${rData.orientation === 'y-up' ? ' scale(1, -1)' : ''} scale(${s})`}>
@@ -869,10 +920,11 @@ export function Preview({
                               fontSize={auxiliaryTextSizePx}
                               fontFamily="var(--font-sans)"
                               fontWeight="600"
-                              fill="var(--accent)"
+                              fill={visualMode === 'Linework' ? lineworkColor : 'var(--accent)'}
                               stroke="var(--panel-strong)"
                               strokeWidth="0.8"
                               paintOrder="stroke"
+                              data-screen-space-size="text"
                             >
                               {ann.text}
                             </text>
@@ -971,6 +1023,7 @@ export function Preview({
             {previewHint}
           </span>
         </div>
+        {visualMode !== 'RenderedView' && (
         <div className="preview-overlay-groups" role="group" aria-label="Preview overlays and line mode">
           {toolbarMode === 'model' && (
             <>
@@ -989,8 +1042,8 @@ export function Preview({
                 type="button"
                 onClick={() => setOverlay(p => ({ ...p, showAnchors: !p.showAnchors }))}
                 className={`preview-overlay-button ${overlay.showAnchors ? 'active' : ''}`}
-                title="Toggle Anchors"
-                aria-label="Toggle anchors"
+                title="Toggle anchor points"
+                aria-label="Toggle anchor points"
                 aria-pressed={overlay.showAnchors}
               >
                 {ICONS.Anchors}
@@ -1047,8 +1100,8 @@ export function Preview({
                 type="button"
                 onClick={() => setShowAnchors(!showAnchors)}
                 className={`preview-overlay-button ${showAnchors ? 'active' : ''}`}
-                title="Toggle Anchors"
-                aria-label="Toggle anchors"
+                title="Toggle anchor points"
+                aria-label="Toggle anchor points"
                 aria-pressed={showAnchors}
               >
                 {ICONS.Anchors}
@@ -1097,6 +1150,7 @@ export function Preview({
             </>
           )}
         </div>
+        )}
       </div>
 
       <div
@@ -1127,7 +1181,7 @@ export function Preview({
           >
             {svgContent ? (
               <div
-                className={`svg-wrapper is-fluid${showGrid ? '' : ' grid-hidden'}`}
+                className={`svg-wrapper is-fluid${showGrid && visualMode !== 'RenderedView' ? '' : ' grid-hidden'}${visualMode === 'RenderedView' ? ' rendered-view-paper' : ''}`}
                 style={{
                   width: fluidWidth,
                   height: fluidHeight,

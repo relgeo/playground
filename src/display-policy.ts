@@ -8,7 +8,7 @@ import type {
 } from '@relgeo/renderer-svg';
 
 export const DISPLAY_PREFERENCES_STORAGE_KEY = 'relgeo_playground_display_preferences_v1';
-const DISPLAY_PREFERENCES_SCHEMA_VERSION = 2;
+const DISPLAY_PREFERENCES_SCHEMA_VERSION = 3;
 
 export type PlaygroundMode = Extract<RenderMode, 'Linework' | 'ShadedView' | 'RenderedView'>;
 export type ScreenSpacePolicy = 'Static' | 'Relative';
@@ -39,6 +39,10 @@ export interface DisplayModePreferences {
     fill?: string;
     opacity?: number;
     strokeWidth?: number;
+    helperStrokeWidth?: number;
+    pointSize?: number;
+    arrowheadSize?: number;
+    markerSize?: number;
     dash?: string;
     fontSize?: number;
   };
@@ -52,6 +56,18 @@ export interface DisplayModePreferences {
 }
 
 export const DISPLAY_MODES: PlaygroundMode[] = ['Linework', 'ShadedView', 'RenderedView'];
+
+// Equivalent to the accepted work-preview defaults at 96 CSS px per inch.
+// RenderedView stores these fallbacks in physical millimeters; font remains pt.
+export const DEFAULT_RENDERED_VIEW_STYLE: DisplayModePreferences['exportStyle'] = {
+  opacity: 1,
+  strokeWidth: 0.529,
+  helperStrokeWidth: 0.265,
+  pointSize: 2.117,
+  arrowheadSize: 2.117,
+  markerSize: 1.588,
+  fontSize: 8,
+};
 
 export const DEFAULT_MODE_DISPLAY_PREFERENCES: DisplayModePreferences = {
   screenSpacePolicy: 'Static',
@@ -69,13 +85,31 @@ export const DEFAULT_MODE_DISPLAY_PREFERENCES: DisplayModePreferences = {
   showAnnotations: true,
   showSegments: false,
   showGrid: true,
-  exportStyle: {},
+  exportStyle: DEFAULT_RENDERED_VIEW_STYLE,
   overlays: {
     enabled: false,
     anchors: false,
     labels: false,
     bounds: false,
     diagnostics: false,
+  },
+};
+
+export const DEFAULT_WORK_MODE_DISPLAY_PREFERENCES: DisplayModePreferences = {
+  ...DEFAULT_MODE_DISPLAY_PREFERENCES,
+  markerSize: 6,
+  nonObjectTextSize: 8,
+  exportStyle: {},
+  documentRoles: {
+    point: true,
+    final: true,
+    construction: true,
+    guide: true,
+    centerline: true,
+    hidden: true,
+    section: true,
+    cut: true,
+    fold: true,
   },
 };
 
@@ -94,13 +128,22 @@ function copyDefaultModePreferences(): DisplayModePreferences {
   };
 }
 
+function copyDefaultWorkModePreferences(): DisplayModePreferences {
+  return {
+    ...DEFAULT_WORK_MODE_DISPLAY_PREFERENCES,
+    documentRoles: { ...DEFAULT_WORK_MODE_DISPLAY_PREFERENCES.documentRoles },
+    exportStyle: { ...DEFAULT_WORK_MODE_DISPLAY_PREFERENCES.exportStyle },
+    overlays: { ...DEFAULT_WORK_MODE_DISPLAY_PREFERENCES.overlays },
+  };
+}
+
 export const DEFAULT_DISPLAY_PREFERENCES: DisplayPreferences = {
   ...copyDefaultModePreferences(),
   mode: 'RenderedView',
   target: { kind: 'scene', id: null },
   modes: {
-    Linework: copyDefaultModePreferences(),
-    ShadedView: copyDefaultModePreferences(),
+    Linework: copyDefaultWorkModePreferences(),
+    ShadedView: copyDefaultWorkModePreferences(),
     RenderedView: copyDefaultModePreferences(),
   },
 };
@@ -136,39 +179,49 @@ function normalizeRoles(value: unknown, fallback: Record<string, boolean>): Reco
   };
 }
 
-function normalizeExportStyle(value: unknown): DisplayModePreferences['exportStyle'] {
-  if (!isRecord(value)) return {};
-  const style: DisplayModePreferences['exportStyle'] = {};
+function normalizeExportStyle(
+  value: unknown,
+  defaults: DisplayModePreferences['exportStyle'] = {},
+): DisplayModePreferences['exportStyle'] {
+  const style: DisplayModePreferences['exportStyle'] = { ...defaults };
+  if (!isRecord(value)) return style;
   if (typeof value.stroke === 'string' && value.stroke.trim()) style.stroke = value.stroke.trim();
   if (typeof value.fill === 'string' && value.fill.trim()) style.fill = value.fill.trim();
   if (typeof value.opacity === 'number' && Number.isFinite(value.opacity) && value.opacity >= 0 && value.opacity <= 1) style.opacity = value.opacity;
   if (typeof value.strokeWidth === 'number' && Number.isFinite(value.strokeWidth) && value.strokeWidth > 0) style.strokeWidth = value.strokeWidth;
+  for (const key of ['helperStrokeWidth', 'pointSize', 'arrowheadSize', 'markerSize'] as const) {
+    const candidate = value[key];
+    if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0) style[key] = candidate;
+  }
   if (typeof value.dash === 'string') style.dash = value.dash;
   if (typeof value.fontSize === 'number' && Number.isFinite(value.fontSize) && value.fontSize > 0) style.fontSize = value.fontSize;
   return style;
 }
 
-function normalizeModePreferences(value: unknown): DisplayModePreferences {
+function normalizeModePreferences(
+  value: unknown,
+  defaults: DisplayModePreferences = DEFAULT_MODE_DISPLAY_PREFERENCES,
+): DisplayModePreferences {
   const record = isRecord(value) ? value : {};
   const overlays = isRecord(record.overlays) ? record.overlays : {};
   return {
-    screenSpacePolicy: record.screenSpacePolicy === 'Relative' ? 'Relative' : 'Static',
-    geometryStrokeWidth: positiveNumber(record.geometryStrokeWidth, DEFAULT_MODE_DISPLAY_PREFERENCES.geometryStrokeWidth),
-    helperStrokeWidth: positiveNumber(record.helperStrokeWidth, DEFAULT_MODE_DISPLAY_PREFERENCES.helperStrokeWidth),
-    pointSize: positiveNumber(record.pointSize, DEFAULT_MODE_DISPLAY_PREFERENCES.pointSize),
-    arrowheadSize: positiveNumber(record.arrowheadSize, DEFAULT_MODE_DISPLAY_PREFERENCES.arrowheadSize),
-    markerSize: positiveNumber(record.markerSize, DEFAULT_MODE_DISPLAY_PREFERENCES.markerSize),
-    nonObjectTextSize: positiveNumber(record.nonObjectTextSize, DEFAULT_MODE_DISPLAY_PREFERENCES.nonObjectTextSize),
+    screenSpacePolicy: record.screenSpacePolicy === 'Relative' ? 'Relative' : defaults.screenSpacePolicy,
+    geometryStrokeWidth: positiveNumber(record.geometryStrokeWidth, defaults.geometryStrokeWidth),
+    helperStrokeWidth: positiveNumber(record.helperStrokeWidth, defaults.helperStrokeWidth),
+    pointSize: positiveNumber(record.pointSize, defaults.pointSize),
+    arrowheadSize: positiveNumber(record.arrowheadSize, defaults.arrowheadSize),
+    markerSize: positiveNumber(record.markerSize, defaults.markerSize),
+    nonObjectTextSize: positiveNumber(record.nonObjectTextSize, defaults.nonObjectTextSize),
     lineworkColor: typeof record.lineworkColor === 'string' && record.lineworkColor.length > 0
       ? record.lineworkColor
-      : DEFAULT_MODE_DISPLAY_PREFERENCES.lineworkColor,
-    lineworkFillOpacity: opacity(record.lineworkFillOpacity, DEFAULT_MODE_DISPLAY_PREFERENCES.lineworkFillOpacity),
-    documentRoles: normalizeRoles(record.documentRoles, DEFAULT_MODE_DISPLAY_PREFERENCES.documentRoles),
-    showDimensions: typeof record.showDimensions === 'boolean' ? record.showDimensions : DEFAULT_MODE_DISPLAY_PREFERENCES.showDimensions,
-    showAnnotations: typeof record.showAnnotations === 'boolean' ? record.showAnnotations : DEFAULT_MODE_DISPLAY_PREFERENCES.showAnnotations,
-    showSegments: typeof record.showSegments === 'boolean' ? record.showSegments : DEFAULT_MODE_DISPLAY_PREFERENCES.showSegments,
-    showGrid: typeof record.showGrid === 'boolean' ? record.showGrid : DEFAULT_MODE_DISPLAY_PREFERENCES.showGrid,
-    exportStyle: normalizeExportStyle(record.exportStyle),
+      : defaults.lineworkColor,
+    lineworkFillOpacity: opacity(record.lineworkFillOpacity, defaults.lineworkFillOpacity),
+    documentRoles: normalizeRoles(record.documentRoles, defaults.documentRoles),
+    showDimensions: typeof record.showDimensions === 'boolean' ? record.showDimensions : defaults.showDimensions,
+    showAnnotations: typeof record.showAnnotations === 'boolean' ? record.showAnnotations : defaults.showAnnotations,
+    showSegments: typeof record.showSegments === 'boolean' ? record.showSegments : defaults.showSegments,
+    showGrid: typeof record.showGrid === 'boolean' ? record.showGrid : defaults.showGrid,
+    exportStyle: normalizeExportStyle(record.exportStyle, defaults.exportStyle),
     overlays: {
       enabled: overlays.enabled === true,
       anchors: overlays.anchors === true,
@@ -191,7 +244,10 @@ export function normalizeDisplayPreferences(value: unknown): DisplayPreferences 
   const rawModes = isRecord(value.modes) ? value.modes : {};
   const modes = Object.fromEntries(DISPLAY_MODES.map((displayMode) => {
     const source = rawModes[displayMode] ?? (displayMode === mode ? value : undefined);
-    return [displayMode, normalizeModePreferences(source)];
+    const defaults = displayMode === 'Linework' || displayMode === 'ShadedView'
+      ? DEFAULT_WORK_MODE_DISPLAY_PREFERENCES
+      : DEFAULT_MODE_DISPLAY_PREFERENCES;
+    return [displayMode, normalizeModePreferences(source, defaults)];
   })) as Record<PlaygroundMode, DisplayModePreferences>;
   const active = modes[mode];
   return {
@@ -271,9 +327,21 @@ function screenSpaceConfig(preferences: DisplayModePreferences): ScreenSpaceConf
   };
 }
 
-function visibilityConfig(preferences: DisplayModePreferences): VisibilityConfig {
+function visibilityConfig(preferences: DisplayPreferences): VisibilityConfig {
+  const roles = Object.fromEntries(Object.entries(preferences.documentRoles).map(([role, visible]) => [role, visible]));
+  if (preferences.mode === 'RenderedView') {
+    roles.dimension ??= true;
+    roles.annotation ??= true;
+  } else if (preferences.target.kind === 'sheet') {
+    roles.dimension = preferences.showDimensions;
+    roles.annotation = preferences.showAnnotations;
+  } else {
+    // Work-mode document marks are rendered by the browser overlay layer.
+    roles.dimension = false;
+    roles.annotation = false;
+  }
   return {
-    roles: Object.fromEntries(Object.entries(preferences.documentRoles).map(([role, visible]) => [role, visible])),
+    roles,
     // The Playground owns interactive overlays in its browser SVG layer. Turn
     // off renderer overlays so anchors/labels are not drawn twice.
     overlays: { enabled: false, anchors: false, labels: false, bounds: false, diagnostics: false },
@@ -286,10 +354,23 @@ export function toPreviewConfig(preferences: DisplayPreferences): PreviewConfig 
     target: targetConfig(preferences.target),
     screenSpace: screenSpaceConfig(preferences),
     visibility: visibilityConfig(preferences),
+    ...(preferences.mode === 'RenderedView'
+      ? { renderedStyle: renderedStyleConfig(preferences.modes.RenderedView.exportStyle) }
+      : {}),
     linework: {
       color: preferences.lineworkColor,
       fillOpacity: preferences.lineworkFillOpacity,
     },
+  };
+}
+
+function renderedStyleConfig(
+  style: DisplayModePreferences['exportStyle'],
+): NonNullable<PreviewConfig['renderedStyle']> | undefined {
+  if (!Object.keys(style).length) return undefined;
+  return {
+    ...style,
+    ...(style.fontSize !== undefined ? { fontSize: style.fontSize * (96 / 72) } : {}),
   };
 }
 
@@ -303,16 +384,9 @@ export function toExportConfig(
 ): ExportConfig {
   const renderedMode = preferences.modes.RenderedView;
   const roles = { ...renderedMode.documentRoles };
-  if (!renderedMode.showDimensions) roles.dimension = false;
-  if (!renderedMode.showAnnotations) roles.annotation = false;
-  const exportStyle = Object.keys(renderedMode.exportStyle).length
-    ? {
-      ...renderedMode.exportStyle,
-      ...(renderedMode.exportStyle.fontSize !== undefined
-        ? { fontSize: renderedMode.exportStyle.fontSize * (96 / 72) }
-        : {}),
-    }
-    : undefined;
+  roles.dimension ??= true;
+  roles.annotation ??= true;
+  const exportStyle = renderedStyleConfig(renderedMode.exportStyle);
   return {
     format: 'svg',
     target: targetConfig(preferences.target),

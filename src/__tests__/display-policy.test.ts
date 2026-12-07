@@ -63,7 +63,13 @@ describe('Playground display policy boundary', () => {
     });
     const preview = toPreviewConfig(preferences);
 
-    expect(preview.visibility?.roles).toEqual({ construction: false, point: false, guide: false, dimension: true });
+    expect(preview.visibility?.roles).toEqual({
+      construction: false,
+      point: false,
+      guide: false,
+      dimension: true,
+      annotation: true,
+    });
     expect(preview.visibility?.overlays).toEqual({
       enabled: false,
       anchors: false,
@@ -85,7 +91,16 @@ describe('Playground display policy boundary', () => {
     expect(exportConfig).toEqual({
       format: 'svg',
       target: { sheetId: 'main' },
-      visibility: { roles: { construction: false, point: false } },
+      visibility: { roles: { construction: false, point: false, dimension: true, annotation: true } },
+      style: {
+        opacity: 1,
+        strokeWidth: 0.529,
+        helperStrokeWidth: 0.265,
+        pointSize: 2.117,
+        arrowheadSize: 2.117,
+        markerSize: 1.588,
+        fontSize: 8 * (96 / 72),
+      },
       metadata: undefined,
     });
     expect(exportConfig.visibility?.overlays).toBeUndefined();
@@ -121,6 +136,64 @@ describe('Playground display policy boundary', () => {
     expect(toExportConfig(preferences).visibility?.roles).not.toHaveProperty('point', true);
   });
 
+  it('uses populated physical RenderedView defaults in preview and SVG export', () => {
+    const preferences = normalizeDisplayPreferences({});
+    const previewStyle = toPreviewConfig(preferences).renderedStyle;
+    const exportStyle = toExportConfig(preferences).style;
+
+    expect(previewStyle).toMatchObject({
+      opacity: 1,
+      strokeWidth: 0.529,
+      helperStrokeWidth: 0.265,
+      pointSize: 2.117,
+      arrowheadSize: 2.117,
+      markerSize: 1.588,
+      fontSize: 8 * (96 / 72),
+    });
+    expect(exportStyle).toEqual(previewStyle);
+  });
+
+  it('uses work-mode overlay toggles for dimension and annotation roles', () => {
+    const preferences = normalizeDisplayPreferences({
+      mode: 'Linework',
+      target: { kind: 'scene', id: null },
+      modes: {
+        Linework: {
+          documentRoles: { dimension: true, annotation: true },
+          showDimensions: true,
+          showAnnotations: false,
+        },
+      },
+    });
+
+    expect(toPreviewConfig(preferences).visibility?.roles).toMatchObject({
+      dimension: false,
+      annotation: false,
+    });
+  });
+
+  it('uses RenderedView roles as the sole source for preview and export visibility', () => {
+    const preferences = normalizeDisplayPreferences({
+      mode: 'RenderedView',
+      modes: {
+        RenderedView: {
+          documentRoles: { dimension: true, annotation: false },
+          showDimensions: false,
+          showAnnotations: true,
+        },
+      },
+    });
+
+    expect(toPreviewConfig(preferences).visibility?.roles).toMatchObject({
+      dimension: true,
+      annotation: false,
+    });
+    expect(toExportConfig(preferences).visibility?.roles).toMatchObject({
+      dimension: true,
+      annotation: false,
+    });
+  });
+
   it('keeps grid visibility in the selected preview mode and out of export configuration', () => {
     const preferences = normalizeDisplayPreferences({
       mode: 'Linework',
@@ -153,6 +226,10 @@ describe('Playground display policy boundary', () => {
       fill: 'none',
       opacity: 0.6,
       strokeWidth: 2.5,
+      helperStrokeWidth: 0.265,
+      pointSize: 2.117,
+      arrowheadSize: 2.117,
+      markerSize: 1.588,
       dash: '4 2',
       fontSize: 16 * (96 / 72),
     });
