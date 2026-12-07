@@ -286,7 +286,8 @@ objects:
   await expect(roundPoint).toHaveAttribute('r', '1.6');
   await expect(crossPoint).toHaveAttribute('d', /18\.4 43\.4/);
   const captionFontSize = await page.locator('.svg-inner-wrapper #caption').getAttribute('font-size');
-  expect(Number(captionFontSize)).toBeCloseTo(10 * (96 / 72), 8);
+  expect(captionFontSize).toMatch(/^\d+(?:\.\d+)?(?:px)?$/);
+  expect(Number.parseFloat(captionFontSize ?? '')).toBeCloseTo(10 * (96 / 72), 8);
   await expect(page.locator('.svg-inner-wrapper #measure path').first()).toHaveAttribute('d', /12\.5/);
 
   const downloadPromise = page.waitForEvent('download');
@@ -301,7 +302,7 @@ objects:
   expect(exportedSvg).toMatch(/id="helper"[^>]*stroke-width="0\.3"/);
   expect(exportedSvg).toMatch(/r="1\.6"[^>]*id="round_point"/);
   expect(exportedSvg).toMatch(/d="[^"]*18\.4 43\.4[^"]*"[^>]*id="cross_point"/);
-  expect(exportedSvg).toMatch(/font-size="13\.333333333333332"/);
+  expect(exportedSvg).toMatch(/font-size="13\.333333333333332px"/);
   expect(exportedSvg).toContain('stroke-dasharray="4 2"');
 });
 
