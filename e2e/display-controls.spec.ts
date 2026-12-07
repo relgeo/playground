@@ -383,6 +383,8 @@ objects:
   sample_point:
     type: point
     at: [40, 30]
+    meta:
+      role: final
 views:
   detail:
     target: sample_point
@@ -399,7 +401,8 @@ views:
   await settings.getByRole('spinbutton', { name: 'Point size' }).fill('12');
   await settings.locator('summary').click();
 
-  const point = page.locator('.svg-inner-wrapper [data-role="point"]#sample_point');
+  const point = page.locator('.svg-inner-wrapper #sample_point');
+  await expect(point).toHaveAttribute('data-role', 'final');
   await expect(point).toBeVisible();
   const readDiameter = () => point.evaluate((element) => element.getBoundingClientRect().width);
   const before = await readDiameter();

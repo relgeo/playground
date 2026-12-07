@@ -309,9 +309,29 @@ export function Preview({
     let frame = 0;
     const syncScreenSpaceSize = () => {
       frame = 0;
-      const screenSpaceElements = Array.from(stage.querySelectorAll<SVGGraphicsElement>(
-        '[data-role="point"], [data-role="anchor-point"], [data-screen-space-size]',
-      ));
+      // data-role describes a semantic drawing role (final, guide, etc.); it
+      // does not identify the geometry type. Resolve authored point ids from
+      // the scene model so their configured display size also works when a
+      // point uses a role such as `final` or `guide`.
+      const pointObjectIds = new Set<string>();
+      const collectPointIds = (objects: Record<string, ResolvedObject> | undefined) => {
+        for (const [id, object] of Object.entries(objects ?? {})) {
+          if (object.type === 'point') pointObjectIds.add(id);
+        }
+      };
+      collectPointIds(resolvedData?.objects);
+      for (const view of Object.values(resolvedData?.views ?? {})) {
+        collectPointIds(view.objects);
+      }
+
+      const svg = stage.querySelector('.svg-inner-wrapper > svg');
+      const authoredPointNodes = svg
+        ? Array.from(svg.querySelectorAll<SVGGraphicsElement>('[id]')).filter((node) => pointObjectIds.has(node.id))
+        : [];
+      const screenSpaceElements = Array.from(new Set([
+        ...authoredPointNodes,
+        ...stage.querySelectorAll<SVGGraphicsElement>('[data-role="anchor-point"], [data-screen-space-size]'),
+      ]));
 
       for (const screenSpaceElement of screenSpaceElements) {
         let wrapper = screenSpaceElement.parentElement as SVGGElement | null;
@@ -336,8 +356,8 @@ export function Preview({
           continue;
         }
         const screenBounds = screenSpaceElement.getBoundingClientRect();
-        const isAuthoredPoint = screenSpaceElement.getAttribute('data-role') === 'point';
         const isAnchorPoint = screenSpaceElement.getAttribute('data-role') === 'anchor-point';
+        const isAuthoredPoint = !isAnchorPoint && pointObjectIds.has(screenSpaceElement.id);
         const currentPointSize = Math.max(screenBounds.width, screenBounds.height);
         const targetPointSize = isAnchorPoint ? markerSize : pointSize;
         const pointCompensation = (isAuthoredPoint || isAnchorPoint) && currentPointSize > 0
