@@ -2,7 +2,7 @@ import fundamentalsCode from './assets/examples/basics/01_fundamentals.yaml?raw'
 import ellipseBasicsCode from './assets/examples/basics/02_ellipse_basics.yaml?raw';
 import pathJoinCode from './assets/examples/basics/03_path_join.yaml?raw';
 import splitCode from './assets/examples/basics/04_split.yaml?raw';
-import booleanCsgCode from './assets/examples/basics/v04_boolean_csg.yaml?raw';
+import booleanCsgCode from './assets/examples/basics/v05_boolean_csg.yaml?raw';
 import architecturalPlanCode from './assets/examples/architecture/v05_architectural_plan.yaml?raw';
 import electronicFaceplateCode from './assets/examples/mechanical/v05_electronic_faceplate.yaml?raw';
 import sheetsCode from './assets/examples/mechanical/v05_technical_drawing_sheets.yaml?raw';
@@ -40,7 +40,7 @@ export const EXAMPLES: Record<
   boolean_csg: {
     name: '03. Boolean CSG',
     category: 'Basics',
-    summary: 'Demonstration of active Boolean Constructive Solid Geometry (union, subtract, intersect).',
+    summary: 'Demonstration of active v0.5 Boolean operations: union, subtract, intersect, and xor.',
     code: booleanCsgCode,
   },
   path_join: {

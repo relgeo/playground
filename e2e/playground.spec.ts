@@ -228,6 +228,36 @@ test('resolves source, keeps preview visible, and exposes runtime diagnostics', 
   await expect(page.getByRole('status', { name: /^READY/ })).toBeVisible();
 });
 
+test('exposes Boolean pick errors accessibly and recovers after an edit', async ({ page }) => {
+  await openPlayground(page);
+  const editor = page.getByRole('textbox', { name: 'RelGeo DSL source editor' });
+  const source = `version: 0.5
+scene:
+  unit: mm
+objects:
+  left:
+    type: rect
+    size: [10, 10]
+    place: { topLeft: [0, 0] }
+  right:
+    type: rect
+    size: [10, 10]
+    place: { topLeft: [20, 0] }
+  picked:
+    type: boolean
+    operation: union
+    shapes: [left, right]
+    result: { mode: single, pick: 99 }
+`;
+  await editor.fill(source);
+  await expect(page.getByRole('status', { name: /^ERROR/ })).toBeVisible();
+  await page.getByRole('tab', { name: 'Errors' }).click();
+  await expect(page.getByRole('alert', { name: /Error Code: INVALID_COLLECTION_ACCESS/ })).toBeVisible();
+  await editor.fill(source.replace('pick: 99', 'pick: -1'));
+  await expect(page.getByRole('status', { name: /^READY/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Model Preview canvas' })).toBeVisible();
+});
+
 test('exposes named landmarks, state semantics, and source-preview keyboard navigation', async ({ page }) => {
   await openPlayground(page);
 
