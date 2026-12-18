@@ -69,6 +69,27 @@ jobs:
           [ "$actual" = "$CANDIDATE_SHA" ] || { echo "PR head changed; rerun against the latest revision." >&2; exit 1; }
           echo "enabled=true" >> "$GITHUB_OUTPUT"
 
+      - name: Check out accepted workspace for main pushes
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/checkout@v7
+        with:
+          repository: relgeo/workspace
+          ref: main
+          path: workspace
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Prepare accepted source graph
+        id: accepted
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git -C workspace/playground fetch --no-tags origin "$SOURCE_SHA"
+          git -C workspace/playground checkout --detach "$SOURCE_SHA"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
         with:
@@ -81,11 +102,11 @@ jobs:
           cache: pnpm
 
       - name: Install locked dependencies
-        working-directory: ${{ steps.graph.outputs.enabled == 'true' && 'workspace' || '.' }}
+        working-directory: ${{ (steps.graph.outputs.enabled == 'true' || steps.accepted.outputs.enabled == 'true') && 'workspace' || '.' }}
         run: pnpm install --frozen-lockfile
 
       - name: Build coordinated workspace dependencies
-        if: steps.graph.outputs.enabled == 'true'
+        if: steps.graph.outputs.enabled == 'true' || steps.accepted.outputs.enabled == 'true'
         working-directory: workspace
         run: |
           for package in @relgeo/geometry @relgeo/core @relgeo/renderer-svg @relgeo/language-service; do
@@ -93,18 +114,18 @@ jobs:
           done
 
       - name: Lint
-        working-directory: ${{ steps.graph.outputs.enabled == 'true' && 'workspace/playground' || '.' }}
+        working-directory: ${{ (steps.graph.outputs.enabled == 'true' || steps.accepted.outputs.enabled == 'true') && 'workspace/playground' || '.' }}
         run: pnpm run lint
 
       - name: Audit UX contract
-        working-directory: ${{ steps.graph.outputs.enabled == 'true' && 'workspace/playground' || '.' }}
+        working-directory: ${{ (steps.graph.outputs.enabled == 'true' || steps.accepted.outputs.enabled == 'true') && 'workspace/playground' || '.' }}
         run: pnpm run audit:ux
 
       - name: Build
-        working-directory: ${{ steps.graph.outputs.enabled == 'true' && 'workspace/playground' || '.' }}
+        working-directory: ${{ (steps.graph.outputs.enabled == 'true' || steps.accepted.outputs.enabled == 'true') && 'workspace/playground' || '.' }}
         run: pnpm run build
 
       - name: Unit tests
-        working-directory: ${{ steps.graph.outputs.enabled == 'true' && 'workspace/playground' || '.' }}
+        working-directory: ${{ (steps.graph.outputs.enabled == 'true' || steps.accepted.outputs.enabled == 'true') && 'workspace/playground' || '.' }}
         run: pnpm run test
 
