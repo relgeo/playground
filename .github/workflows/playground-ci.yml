@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: playground-ci-${{ github.workflow }}-${{ github.ref }}
@@ -21,6 +22,52 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Resolve coordinated workspace PR
+        id: root
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          startsWith(github.head_ref, 'codex/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root_sha=$(gh api --paginate --method GET repos/relgeo/workspace/pulls \
+            -f state=open -f "head=relgeo:$GITHUB_HEAD_REF" \
+            --jq '.[] | select(.head.repo.full_name == "relgeo/workspace") | .head.sha')
+          if [ -z "$root_sha" ]; then exit 0; fi
+          [[ "$root_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Ambiguous workspace PR" >&2; exit 1; }
+          echo "sha=$root_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Check out coordinated workspace
+        if: steps.root.outputs.sha != ''
+        uses: actions/checkout@v7
+        with:
+          repository: relgeo/workspace
+          ref: ${{ steps.root.outputs.sha }}
+          path: workspace
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Prepare coordinated source graph
+        id: graph
+        if: steps.root.outputs.sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ ! -f workspace/scripts/prepare-coordinated-pr-graph.mjs ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          (cd workspace && node scripts/prepare-coordinated-pr-graph.mjs --apply-temporary)
+          actual=$(git -C workspace/playground rev-parse HEAD)
+          [ "$actual" = "$CANDIDATE_SHA" ] || { echo "PR head changed; rerun against the latest revision." >&2; exit 1; }
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
@@ -34,17 +81,30 @@ jobs:
           cache: pnpm
 
       - name: Install locked dependencies
+        working-directory: ${{ steps.graph.outputs.enabled == 'true' && 'workspace' || '.' }}
         run: pnpm install --frozen-lockfile
 
+      - name: Build coordinated workspace dependencies
+        if: steps.graph.outputs.enabled == 'true'
+        working-directory: workspace
+        run: |
+          for package in @relgeo/geometry @relgeo/core @relgeo/renderer-svg @relgeo/language-service; do
+            pnpm --filter "$package" run build
+          done
+
       - name: Lint
+        working-directory: ${{ steps.graph.outputs.enabled == 'true' && 'workspace/playground' || '.' }}
         run: pnpm run lint
 
       - name: Audit UX contract
+        working-directory: ${{ steps.graph.outputs.enabled == 'true' && 'workspace/playground' || '.' }}
         run: pnpm run audit:ux
 
       - name: Build
+        working-directory: ${{ steps.graph.outputs.enabled == 'true' && 'workspace/playground' || '.' }}
         run: pnpm run build
 
       - name: Unit tests
+        working-directory: ${{ steps.graph.outputs.enabled == 'true' && 'workspace/playground' || '.' }}
         run: pnpm run test
 
