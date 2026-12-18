@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { processWorkerRequest } from '../worker';
 import { EXAMPLES } from '../examples';
@@ -277,8 +277,27 @@ describe('playground worker contract', () => {
     }
   });
 
+  it('preserves explicit Boolean selection errors in the worker', () => {
+    const code = JSON.stringify({
+      version: 0.5,
+      scene: { unit: 'mm' },
+      objects: {
+        left: { type: 'rect', size: [10, 10], place: { topLeft: [0, 0] } },
+        right: { type: 'rect', size: [10, 10], place: { topLeft: [20, 0] } },
+        empty: { type: 'boolean', operation: 'intersect', shapes: ['left', 'right'], result: { mode: 'single' } },
+      },
+    });
+    const result = processWorkerRequest({ code });
+    expect(result.type).toBe('ERROR');
+    if (result.type === 'ERROR') {
+      expect(result.code).toBe('BOOLEAN_EMPTY_RESULT');
+      expect(result.path).toBe('objects.empty');
+    }
+  });
+
+  // Workspace fixtures are tested only when the workspace gate supplies a coherent graph.
   const matrixPath = fileURLToPath(new URL('../../../fixtures/boolean-matrix/cases.json', import.meta.url));
-  it.skipIf(!existsSync(matrixPath))('projects shared Boolean diagnostics through the worker', () => {
+  it.skipIf(process.env.RELGEO_WORKSPACE_FIXTURES !== '1')('projects shared Boolean diagnostics through the worker', () => {
     const matrix = JSON.parse(readFileSync(matrixPath, 'utf8')) as {
       unit: string;
       validation: { operation: string; id: string; relation: string; result: unknown; code: string; field: string; phase: string }[];
@@ -311,7 +330,7 @@ describe('playground worker contract', () => {
   });
 
   const manifestUrl = new URL('../../../fixtures/manifest.json', import.meta.url);
-  it.skipIf(!existsSync(manifestUrl))('preserves canonical Boolean runtime diagnostics through the worker', () => {
+  it.skipIf(process.env.RELGEO_WORKSPACE_FIXTURES !== '1')('preserves canonical Boolean runtime diagnostics through the worker', () => {
     const manifest = JSON.parse(readFileSync(manifestUrl, 'utf8')) as {
       fixtures: { id: string; path: string; status: string; expectedResolutionError?: string;
         expectedResolutionErrorPath?: string; expectedResolutionErrorPhase?: string }[];
