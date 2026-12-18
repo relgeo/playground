@@ -238,7 +238,7 @@ export function processWorkerRequest({
       },
     };
   } catch (err: unknown) {
-    const error = err as { message?: string; path?: string; objectId?: string; dependencyChain?: string[] };
+    const error = err as { message?: string; code?: string; phase?: string; path?: string; objectId?: string; dependencyChain?: string[] };
     const readiness: WorkerReadiness = safeCode.trim().length === 0 ? 'partial' : 'invalid';
     return {
       ...identity,
@@ -249,6 +249,7 @@ export function processWorkerRequest({
       analysis,
       error: error?.message ?? 'Unknown error',
       code: error?.code ?? null,
+      phase: error?.phase ?? null,
       path: error?.path ?? null,
       objectId: error?.objectId ?? null,
       dependencyChain: error?.dependencyChain ?? null,

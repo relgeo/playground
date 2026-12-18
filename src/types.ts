@@ -84,6 +84,7 @@ export type WorkerResponse =
       analysis: AnalysisResult;
       error: string;
       code?: string | null;
+      phase?: string | null;
       path?: string | null;
       objectId?: string | null;
       dependencyChain?: string[] | null;

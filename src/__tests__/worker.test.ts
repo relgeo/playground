@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { processWorkerRequest } from '../worker';
 import { EXAMPLES } from '../examples';
 
@@ -252,6 +254,79 @@ describe('playground worker contract', () => {
       expect(result.data.resolvedData.objects['split_outline[1]']).toBeDefined();
       expect(result.data.svgContent).toContain('first(split_outline)');
       expect(result.data.svgContent).toContain('last(split_outline)');
+    }
+  });
+
+  it('previews all active v0.5 Boolean operations in the Playground worker', () => {
+    const result = processWorkerRequest({
+      code: EXAMPLES.boolean_csg.code,
+      overrides: {},
+      hiddenRoles: [],
+    });
+
+    if (result.type === 'ERROR') {
+      throw new Error(result.error);
+    }
+    expect(result.type).toBe('SUCCESS');
+    if (result.type === 'SUCCESS') {
+      for (const id of ['shape_subtract', 'shape_union', 'shape_intersect', 'shape_xor']) {
+        expect(result.data.resolvedData.objects[id]).toBeDefined();
+        expect(result.data.svgContent).toContain(`id="${id}"`);
+      }
+      expect(result.data.doc.version).toBe(0.5);
+    }
+  });
+
+  const matrixPath = fileURLToPath(new URL('../../../fixtures/boolean-matrix/cases.json', import.meta.url));
+  it.skipIf(!existsSync(matrixPath))('projects shared Boolean diagnostics through the worker', () => {
+    const matrix = JSON.parse(readFileSync(matrixPath, 'utf8')) as {
+      unit: string;
+      validation: { operation: string; id: string; relation: string; result: unknown; code: string; field: string; phase: string }[];
+    };
+    for (const item of matrix.validation) {
+      const toolX = item.relation === 'identical' ? 0 : item.relation === 'disjoint' ? 30 : 5;
+      const operands = item.operation === 'subtract'
+        ? { base: 'base', tools: ['tool'] }
+        : { shapes: ['base', 'tool'] };
+      const code = JSON.stringify({
+        version: 0.5,
+        scene: { unit: matrix.unit },
+        objects: {
+          base: { type: 'rect', size: [10, 10], place: { center: [0, 0] } },
+          tool: { type: 'rect', size: [10, 10], place: { center: [toolX, 0] } },
+          result: { type: 'boolean', operation: item.operation, ...operands, result: item.result },
+        },
+      });
+      const result = processWorkerRequest({ code });
+      const label = `${item.operation}.${item.id}`;
+      expect(result.type, label).toBe('ERROR');
+      if (result.type === 'ERROR') {
+        expect(result.code, label).toBe(item.code);
+        // The worker parses strictly before resolution, so structural errors
+        // detected in validation of a raw document are reported by the parser.
+        expect(result.phase, label).toBe(item.phase === 'validate' ? 'parse' : item.phase);
+        expect(result.path, label).toBe(`objects.result${item.field ? `.${item.field}` : ''}`);
+      }
+    }
+  });
+
+  const manifestUrl = new URL('../../../fixtures/manifest.json', import.meta.url);
+  it.skipIf(!existsSync(manifestUrl))('preserves canonical Boolean runtime diagnostics through the worker', () => {
+    const manifest = JSON.parse(readFileSync(manifestUrl, 'utf8')) as {
+      fixtures: { id: string; path: string; status: string; expectedResolutionError?: string;
+        expectedResolutionErrorPath?: string; expectedResolutionErrorPhase?: string }[];
+    };
+    const fixtures = manifest.fixtures.filter((item) => item.status === 'runtime-error' && item.id.includes('boolean'));
+    expect(fixtures.length).toBeGreaterThan(0);
+    for (const fixture of fixtures) {
+      const code = readFileSync(new URL(fixture.path, manifestUrl), 'utf8');
+      const result = processWorkerRequest({ code });
+      expect(result.type, fixture.id).toBe('ERROR');
+      if (result.type === 'ERROR') {
+        expect(result.code, fixture.id).toBe(fixture.expectedResolutionError);
+        expect(result.path, fixture.id).toBe(fixture.expectedResolutionErrorPath);
+        expect(result.phase, fixture.id).toBe(fixture.expectedResolutionErrorPhase ?? 'resolve');
+      }
     }
   });
 
