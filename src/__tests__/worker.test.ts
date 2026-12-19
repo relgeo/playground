@@ -130,6 +130,20 @@ objects:
 `;
 
 describe('playground worker contract', () => {
+  it('previews offset and sweep results with their holes and dependencies', () => {
+    const result = processWorkerRequest({ code: `version: 0.5
+objects:
+  room: { type: rect, size: [100, 80] }
+  wall: { type: sweep, of: room, width: 4, side: center, result: { mode: single } }
+  inset: { type: offset, of: room, distance: 5, side: inside }` });
+    expect(result.type).toBe('SUCCESS');
+    if (result.type === 'SUCCESS') {
+      expect(result.data.svgContent).toContain('fill-rule="evenodd"');
+      expect(result.data.dependencyGraph).toBeDefined();
+      expect(result.data.resolvedData.objects.wall.type).toBe('path');
+    }
+  });
+
   it('contains malformed host messages as typed errors instead of throwing', () => {
     const result = processWorkerRequest({
       documentId: null as unknown as string,
