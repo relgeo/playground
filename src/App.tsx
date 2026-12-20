@@ -67,6 +67,8 @@ import { resolveActivePreviewTarget } from './preview-target';
 import { renderToSVG } from '@relgeo/renderer-svg';
 
 import type { RelGeoDocument, ResolvedScene, RelGeoError } from '@relgeo/core';
+import { parseRelGeo, resolveGeometry } from '@relgeo/core';
+import { setEffectTargetBinding, type EffectTargetBinding } from './component-target-bindings';
 
 // Types
 import type { InspectorTab, DragState, ViewMode, SidebarPosition, SidebarPanels, WorkerRecoveryState, WorkerRequest, WorkerResponse, PreviewLineMode } from './types';
@@ -1439,6 +1441,19 @@ function App() {
     setCode(nextCode);
   }, []);
 
+  const handleSetEffectTarget = (componentId: string, parameter: string, value: EffectTargetBinding): string | null => {
+    try {
+      const nextCode = setEffectTargetBinding(code, componentId, parameter, value);
+      const document = parseRelGeo(nextCode, { mode: 'validate' });
+      resolveGeometry(document, { mode: 'validate' });
+      handleEditorChange(nextCode);
+      setActionFeedback({ tone: 'success', message: 'Component target updated in the source.' });
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : 'The target could not be applied.';
+    }
+  };
+
   const toggleSidebarPanel = (panel: keyof SidebarPanels) => {
     setSidebarPanels(prev => ({ ...prev, [panel]: !prev[panel] }));
   };
@@ -1710,6 +1725,7 @@ function App() {
                 onSelectObject={handleSelectObject}
                 onJumpToLine={handleJumpToLine}
                 onJumpToPath={handleJumpToErrorPath}
+                onSetEffectTarget={handleSetEffectTarget}
               />
               </Suspense>
             ),

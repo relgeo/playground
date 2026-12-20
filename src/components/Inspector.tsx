@@ -6,6 +6,8 @@ import { getDependencyGraph } from '@relgeo/core';
 import type { RelGeoDocument, ResolvedScene, RelGeoError, ResolvedObject, PathResolvedSegment, ConstraintViolation } from '@relgeo/core';
 import { getClosedShapeMetricLabel, getFirstDiagnosticTarget, getRelatedObjectIds } from '../inspector-helpers';
 import { getDiagnosticCode } from '../diagnostic-code';
+import { EffectTargetPicker } from './EffectTargetPicker';
+import type { EffectTargetBinding } from '../component-target-bindings';
 
 const GraphViewer = lazy(() => import('./GraphViewer').then((m) => ({ default: m.GraphViewer })));
 
@@ -27,6 +29,7 @@ interface InspectorProps {
   onSelectObject?: (objectId: string | null) => void;
   onJumpToLine?: (lineNum: number) => void;
   onJumpToPath?: (path: string) => void;
+  onSetEffectTarget?: (componentId: string, parameter: string, value: EffectTargetBinding) => string | null;
 }
 
 export function Inspector({
@@ -47,6 +50,7 @@ export function Inspector({
   onSelectObject,
   onJumpToLine,
   onJumpToPath,
+  onSetEffectTarget,
 }: InspectorProps) {
   const [expandedObjects, setExpandedObjects] = useState<Record<string, boolean>>({});
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -386,7 +390,11 @@ export function Inspector({
             {row('Uses', (obj as Record<string, unknown>).use as string ?? '?')}
             {row('Inner Objects', compChildren.length)}
             {Object.entries(definition?.effects ?? {}).map(([name, effect]) => {
-              const binding = source?.type === 'component' ? source.params?.[effect.target] : undefined;
+              const parameter = definition?.parameters?.[effect.target];
+              const parameterDef = parameter && typeof parameter === 'object' && !Array.isArray(parameter)
+                ? parameter : undefined;
+              const binding = (source?.type === 'component' ? source.params?.[effect.target] : undefined)
+                ?? (parameterDef && 'default' in parameterDef ? parameterDef.default : undefined);
               const targets = Array.isArray(binding) ? binding : [binding];
               return <div className="inspector-subsection" key={name}>
                 <span className="inspector-detail-label">Effect · {name}</span>
@@ -398,6 +406,12 @@ export function Inspector({
                       onClick={() => toggleExpand(target)}>{target}</button>)}
                 </div>
                 {row('Tools', effect.tools.join(', '))}
+                {doc && data && onSetEffectTarget && <EffectTargetPicker
+                  key={JSON.stringify([obj.id, effect.target, binding])}
+                  doc={doc} scene={data} componentId={obj.id} parameter={effect.target}
+                  binding={binding} multiple={parameterDef?.type === 'array'}
+                  onApply={onSetEffectTarget}
+                />}
               </div>;
             })}
             {compChildren.length > 0 && (

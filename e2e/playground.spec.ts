@@ -69,6 +69,35 @@ async function readEditorSource(page: Page) {
     .join('\n'));
 }
 
+test('changes a component target from the inspector without rewriting the document', async ({ page }) => {
+  await openPlayground(page);
+  const source = `version: 0.5
+scene: { unit: mm }
+components:
+  clamp:
+    parameters:
+      host: { type: objectRef }
+    objects:
+      hole: { type: circle, center: [0, 0], radius: 1mm }
+    effects:
+      cut: { operation: subtract, target: host, tools: [hole] }
+objects:
+  plate: { type: rect, size: [20mm, 20mm] }
+  other: { type: circle, center: [30mm, 0mm], radius: 5mm }
+  clamp1:
+    type: component
+    use: clamp
+    params: { host: plate } # preserve this comment
+`;
+  await page.getByRole('textbox', { name: 'RelGeo DSL source editor' }).fill(source);
+  await waitForReady(page);
+  await page.getByRole('button', { name: 'Expand object clamp1', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Target host for clamp1' }).selectOption('other');
+  await page.getByRole('button', { name: 'Apply target' }).click();
+  await expect.poll(() => readEditorSource(page)).toContain('params: { host: "other" } # preserve this comment');
+  await waitForReady(page);
+});
+
 async function hasIndexedDbDocument(page: Page, documentId: string, contentFragment: string) {
   return page.evaluate(async ({ documentId: expectedId, contentFragment: expectedContent }) => {
     return new Promise<boolean>((resolve) => {
