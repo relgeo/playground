@@ -1,0 +1,27 @@
+# A door instance cuts a wall into two islands. The leaf stays visible.
+version: 0.5
+scene: { unit: mm }
+components:
+  door:
+    parameters:
+      wall: { type: objectRef }
+      opening: { type: length, default: 900mm }
+    objects:
+      cutout:
+        type: rect
+        size: [opening, 250mm]
+        place: { center: [0mm, 0mm] }
+        meta: { visible: false }
+      leaf:
+        type: line
+        from: [-450mm, 0mm]
+        to: [450mm, 0mm]
+    effects:
+      opening: { operation: subtract, target: wall, tools: [cutout] }
+objects:
+  wall: { type: rect, size: [5000mm, 200mm] }
+  door1:
+    type: component
+    use: door
+    params: { wall: wall }
+    place: { center: wall.center }

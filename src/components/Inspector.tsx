@@ -379,10 +379,27 @@ export function Inspector({
 
       case 'component': {
         const compChildren: string[] = obj.children ?? [];
+        const source = doc?.objects?.[obj.id];
+        const definition = source?.type === 'component' ? doc?.components?.[source.use] : undefined;
         return section(
           <>
             {row('Uses', (obj as Record<string, unknown>).use as string ?? '?')}
             {row('Inner Objects', compChildren.length)}
+            {Object.entries(definition?.effects ?? {}).map(([name, effect]) => {
+              const binding = source?.type === 'component' ? source.params?.[effect.target] : undefined;
+              const targets = Array.isArray(binding) ? binding : [binding];
+              return <div className="inspector-subsection" key={name}>
+                <span className="inspector-detail-label">Effect · {name}</span>
+                {row('Operation', effect.operation)}
+                {row('Target parameter', effect.target)}
+                <div className="inspector-child-list">
+                  {targets.filter((target): target is string => typeof target === 'string').map(target =>
+                    <button type="button" key={target} className="inspector-child-id"
+                      onClick={() => toggleExpand(target)}>{target}</button>)}
+                </div>
+                {row('Tools', effect.tools.join(', '))}
+              </div>;
+            })}
             {compChildren.length > 0 && (
               <div className="inspector-subsection">
                 <span className="inspector-detail-label">Children (Click to drill down)</span>
