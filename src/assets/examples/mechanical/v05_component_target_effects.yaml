@@ -1,0 +1,22 @@
+# Reusable clamp with a hole cut into a separate plate.
+# The component stays visible and the target keeps its own style.
+version: 0.5
+scene: { unit: mm }
+components:
+  clamp:
+    parameters:
+      diameter: { type: length, default: 8mm }
+      host: { type: objectRef }
+    objects:
+      body: { type: rect, size: [20mm, 20mm], place: { center: [0mm, 0mm] }, meta: { fill: none } }
+      hole: { type: circle, center: body.center, radius: diameter / 2, meta: { visible: false } }
+    effects:
+      cut: { operation: subtract, target: host, tools: [hole] }
+objects:
+  plate: { type: rect, size: [120mm, 70mm], place: { topLeft: [0mm, 0mm] }, meta: { fill: '#aaa' } }
+  clamp1:
+    type: component
+    use: clamp
+    params: { host: plate }
+    place: { center: plate.center }
+  marker: { type: point, at: plate.center }

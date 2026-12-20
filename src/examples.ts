@@ -17,6 +17,8 @@ import v05FlangeCode from './assets/examples/mechanical/v05_flange.yaml?raw';
 import v05RepeatAlongPathCode from './assets/examples/mechanical/v05_repeat_along_path.yaml?raw';
 import v05FullAssemblyCode from './assets/examples/mechanical/v05_full_assembly.yaml?raw';
 import v05JoinedBracketDetailCode from './assets/examples/mechanical/v05_joined_bracket_detail.yaml?raw';
+import componentTargetEffectsCode from './assets/examples/mechanical/v05_component_target_effects.yaml?raw';
+import componentDoorCode from './assets/examples/architecture/v05_component_door.yaml?raw';
 
 export const DEFAULT_EXAMPLE_KEY = 'architectural_plan';
 
@@ -61,11 +63,23 @@ export const EXAMPLES: Record<
     summary: 'A complete floor plan using active Components, Dimensions, and Layout.',
     code: architecturalPlanCode,
   },
+  component_door: {
+    name: 'Door Opening',
+    category: 'Architecture',
+    summary: 'A reusable door cuts an opening through a wall while retaining its own drawing.',
+    code: componentDoorCode,
+  },
   electronic_faceplate: {
     name: 'Electronic Faceplate',
     category: 'Mechanical',
     summary: 'A complex mechanical faceplate using Boolean operations, Repeat for ventilation, and Dimensions.',
     code: electronicFaceplateCode,
+  },
+  component_target_effects: {
+    name: 'Clamp on Plate',
+    category: 'Mechanical',
+    summary: 'A reusable clamp cuts a mounting hole into a separate plate using a component effect.',
+    code: componentTargetEffectsCode,
   },
   technical_sheets: {
     name: 'Technical Drawing Sheets',
