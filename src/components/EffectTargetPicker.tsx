@@ -44,6 +44,7 @@ export function EffectTargetPicker(props: Props) {
       onClick={() => setError(onApply(componentId, parameter, isMultiple ? selection : selection[0]))}>
       Apply target
     </button>
+    <span className="inspector-meta-hint">Updates the source binding. Placement stays unchanged.</span>
     {error && <span role="alert">{error}</span>}
   </div>;
 }

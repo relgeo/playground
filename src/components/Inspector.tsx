@@ -675,6 +675,12 @@ export function Inspector({
               {/* Collapsed Detailed View */}
               {isExpanded && (
                 <div className="inspector-object-details">
+                  {doc?.objects?.[id] && doc.objects[id].type !== obj.type && (
+                    <div className="inspector-detail-row">
+                      <span className="inspector-detail-key">Source → Resolved</span>
+                      <span className="inspector-detail-value">{doc.objects[id].type} → {obj.type}</span>
+                    </div>
+                  )}
                   {renderGeometryDetails(obj)}
                   {renderMetadataDetails(id, obj)}
 
