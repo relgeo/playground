@@ -25,13 +25,13 @@ importers:
         version: 6.43.11
       '@relgeo/core':
         specifier: ^0.5.6
-        version: 0.5.7
+        version: 0.5.8
       '@relgeo/language-service':
         specifier: ^0.5.4
-        version: 0.5.5(@relgeo/core@0.5.7)
+        version: 0.5.6(@relgeo/core@0.5.8)
       '@relgeo/renderer-svg':
         specifier: ^0.5.5
-        version: 0.5.5
+        version: 0.5.6
       '@uiw/react-codemirror':
         specifier: ^4.25.9
         version: 4.25.11(@babel/runtime@8.0.5)(@codemirror/autocomplete@6.20.3)(@codemirror/language@6.12.4)(@codemirror/lint@6.9.7)(@codemirror/search@6.7.2)(@codemirror/state@6.7.4)(@codemirror/theme-one-dark@6.1.3)(@codemirror/view@6.43.11)(codemirror@6.0.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -474,19 +474,19 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  '@relgeo/core@0.5.7':
-    resolution: {integrity: sha512-Q9PqqmXUB25AeWPZuGDhLqT7KkQ1OEim07bNywVIlMczzgNa1xgdRs4vnVAkDCOPL0rumNMHTawMGn4m4cUbQQ==}
+  '@relgeo/core@0.5.8':
+    resolution: {integrity: sha512-Csdclxrd7g3mzb0V3EGYB3S4NxQ0VC8ZdcnOaI6JpYF3ZKTfTJLhLmTmD4B9Q3+kKtJjnZFx8OlN8ZLN4EEwUQ==}
 
   '@relgeo/geometry@0.5.4':
     resolution: {integrity: sha512-5CNH3sAgj095Vg2NhXiwJe2wTRaGZb6qSEcfHnHZRE1MkkB28rp596tlxX4wv+tA1UoL3VxyYQTYaQZmM94+EA==}
 
-  '@relgeo/language-service@0.5.5':
-    resolution: {integrity: sha512-FKeU0Y6vXpDS2yUDal51zTfr4FUK/fbrdBw80iMV+oMxUuui1o6f1FPHTmQMGYr2aEEee1wEjeKsL5omlXT9pw==}
+  '@relgeo/language-service@0.5.6':
+    resolution: {integrity: sha512-zTWmMIqTaCJkcgb3UXgTy8UsuCiHC7REu63vt0uggkpHLa+Uj9xxNuhTnAlbnpOHxdRTiBO/1uWhNF2JE7u1qA==}
     peerDependencies:
-      '@relgeo/core': 0.5.7
+      '@relgeo/core': 0.5.8
 
-  '@relgeo/renderer-svg@0.5.5':
-    resolution: {integrity: sha512-Mhzqhcerw3c5BtcdVw9Wz7PAl/YwM/uI/p9tMOITc7KCYL3kNJ3tYx5GAsvEFZ2LXHNvqtyXevYK+CJGKqiQQA==}
+  '@relgeo/renderer-svg@0.5.6':
+    resolution: {integrity: sha512-KbQ10pih8Al00/opzvDP48Uuf1kN8pK9JtKb3CWIiIQ7HKgqiTa+Le02HFuMXrRA4F6HcpKl9bcg18WlklQ/XA==}
 
   '@rolldown/binding-android-arm-eabi@1.2.8':
     resolution: {integrity: sha512-tN5aztYkKCte4i5SIrrz5yK/HMjEuCqCSCJa418jOV8tZ1cBY3YF2otxB1ktPxzsLA1BeTqwapK0bfjxNvHJVw==}
@@ -1793,7 +1793,7 @@ snapshots:
     dependencies:
       playwright: 1.63.0
 
-  '@relgeo/core@0.5.7':
+  '@relgeo/core@0.5.8':
     dependencies:
       '@relgeo/geometry': 0.5.4
       js-yaml: 4.3.2
@@ -1802,13 +1802,13 @@ snapshots:
     dependencies:
       polygon-clipping: 0.15.7
 
-  '@relgeo/language-service@0.5.5(@relgeo/core@0.5.7)':
+  '@relgeo/language-service@0.5.6(@relgeo/core@0.5.8)':
     dependencies:
-      '@relgeo/core': 0.5.7
+      '@relgeo/core': 0.5.8
       js-yaml: 4.3.2
       vscode-languageserver-types: 3.18.6
 
-  '@relgeo/renderer-svg@0.5.5':
+  '@relgeo/renderer-svg@0.5.6':
     dependencies:
       '@relgeo/geometry': 0.5.4
 
