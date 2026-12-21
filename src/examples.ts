@@ -2,6 +2,7 @@ import fundamentalsCode from './assets/examples/basics/01_fundamentals.yaml?raw'
 import ellipseBasicsCode from './assets/examples/basics/02_ellipse_basics.yaml?raw';
 import pathJoinCode from './assets/examples/basics/03_path_join.yaml?raw';
 import splitCode from './assets/examples/basics/04_split.yaml?raw';
+import normalizedArithmeticCode from './assets/examples/basics/06_normalized_arithmetic.yaml?raw';
 import booleanCsgCode from './assets/examples/basics/v05_boolean_csg.yaml?raw';
 import architecturalPlanCode from './assets/examples/architecture/v05_architectural_plan.yaml?raw';
 import electronicFaceplateCode from './assets/examples/mechanical/v05_electronic_faceplate.yaml?raw';
@@ -56,6 +57,12 @@ export const EXAMPLES: Record<
     category: 'Basics',
     summary: 'Split an open path-like target at an explicit point, then use first/last collection results or pick a single path.',
     code: splitCode,
+  },
+  normalized_arithmetic: {
+    name: '06. Normalized Arithmetic',
+    category: 'Basics',
+    summary: 'Use mixed length units in arithmetic and calculate area in scene units or square meters.',
+    code: normalizedArithmeticCode,
   },
   architectural_plan: {
     name: 'Architectural Floor Plan',
