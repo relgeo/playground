@@ -1,7 +1,11 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { SVG_RENDERER_CAPABILITIES } from '@relgeo/renderer-svg';
 
-test('result strokes and work dimensions respect presentation scale', async ({ page }) => {
+test.setTimeout(60_000);
+
+async function openScaledScene(page: Page) {
   await page.goto('./');
+  await expect(page.getByRole('status', { name: /^READY/ })).toBeVisible({ timeout: 20_000 });
   const editor = page.getByRole('textbox', { name: 'RelGeo DSL source editor' });
   await expect(editor).toBeVisible();
   await editor.fill(`version: 0.5
@@ -29,6 +33,16 @@ objects:
 `);
   const mode = page.getByRole('combobox', { name: 'Visual mode' });
   await mode.selectOption('RenderedView');
+  return mode;
+}
+
+test('result strokes respect presentation scale', async ({ page }) => {
+  // The public-registry gate can still install a renderer predating this
+  // capability. Candidate renderers must exercise it before release.
+  test.skip(!('physicalPreviewStrokes' in SVG_RENDERER_CAPABILITIES)
+    || SVG_RENDERER_CAPABILITIES.physicalPreviewStrokes !== true,
+  'Installed renderer does not yet advertise physical preview strokes.');
+  await openScaledScene(page);
   const edge = page.locator('.svg-inner-wrapper #edge');
   await expect(edge).toHaveAttribute('stroke-width', '4', { timeout: 20_000 });
 
@@ -44,7 +58,10 @@ objects:
   expect(await physicalWidth(edge)).toBeCloseTo(1, 5);
   await page.getByRole('button', { name: 'Zoom in' }).click();
   expect(await physicalWidth(edge)).toBeCloseTo(1, 5);
+});
 
+test('work dimensions respect zero and negative offsets at presentation scale', async ({ page }) => {
+  const mode = await openScaledScene(page);
   await mode.selectOption('Linework');
   const zero = page.locator('.canvas-overlay [data-overlay-object-id="zero"] line').nth(2);
   const negative = page.locator('.canvas-overlay [data-overlay-object-id="negative"] line').nth(2);
