@@ -15,7 +15,9 @@ parameters:
 derived:
   halfWidth: width / 2
   halfHeight: height / 2
-  areaInSceneUnits: width * height
+  # Explicit conversion also works with the previously published Core.
+  # The updated evaluator accepts width * height directly.
+  areaInSquareMillimeters: (width / 1mm) * (height / 1mm)
   areaInSquareMeters: (width / 1m) * (height / 1m)
 
 objects:
