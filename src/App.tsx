@@ -1839,6 +1839,7 @@ function App() {
                 hiddenRoles={hiddenRoles}
                 fitAllTrigger={fitAllTrigger}
                 selectedSheetId={effectiveSheetId}
+                selectedViewId={activePreviewTarget.kind === 'view' ? activePreviewTarget.id : null}
                 showGrid={displayPreferences.showGrid}
                 markerSize={displayPreferences.markerSize}
                 pointSize={displayPreferences.pointSize}
