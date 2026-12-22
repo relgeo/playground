@@ -17,6 +17,33 @@ export interface PreviewPresentationGeometry {
 
 export type PreviewFrameSemantics = 'logical' | 'physical';
 
+export function getPreviewDimensionOffset(offset: number | undefined, presentationScale: number): number {
+  const scale = Number.isFinite(presentationScale) && presentationScale > 0 ? presentationScale : 1;
+  return (offset ?? 15) / scale;
+}
+
+/** Resolve the same frame and scale used by the renderer for a selected view. */
+export function getPreviewSceneForView(scene: ResolvedScene | undefined, viewId?: string | null): ResolvedScene | undefined {
+  const view = viewId ? scene?.views?.[viewId] : undefined;
+  if (!scene || !view) return scene;
+  const scale = Number.isFinite(view.scaleFactor) && view.scaleFactor > 0 ? view.scaleFactor : 1;
+  return {
+    ...scene,
+    objects: view.objects,
+    scale: view.scale,
+    scaleFactor: scale,
+    presentationScale: scale,
+    selectedViewId: viewId ?? undefined,
+    bbox: {
+      x: view.bbox.x / scale,
+      y: view.bbox.y / scale,
+      width: view.bbox.width / scale,
+      height: view.bbox.height / scale,
+    },
+    presentationBbox: view.bbox,
+  };
+}
+
 export function getUnitToCssPxRatio(unit: ResolvedScene['unit']): number {
   switch (unit) {
     case 'mm':

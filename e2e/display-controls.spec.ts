@@ -481,9 +481,12 @@ objects:
     leader:
       from: [50, 10]
       to: [70, 10]
+  detail_content:
+    type: group
+    children: [panel, centerline_rule, sample_point, width_dim, height_dim, diagonal_dim, note]
 views:
   detail:
-    target: panel
+    target: detail_content
     scale: "1:2"
 `;
   await editor.fill(source);

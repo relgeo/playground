@@ -1,4 +1,4 @@
-import { useCallback, useRef, useEffect, useLayoutEffect, useState, type PointerEventHandler, type WheelEventHandler } from 'react';
+import { useCallback, useMemo, useRef, useEffect, useLayoutEffect, useState, type PointerEventHandler, type WheelEventHandler } from 'react';
 import { applyTransformPipeline, getObjectBoundingBox, calculateBoundingBox } from '@relgeo/core';
 import type { ConstraintViolation, RelGeoError, ResolvedScene, ResolvedObject, ResolvedPath, ResolvedPolygon, ResolvedDimension, ResolvedAnnotation, ResolvedTransform } from '@relgeo/core';
 import type { DragState, OverlayConfig, PreviewLineMode } from '../types';
@@ -18,6 +18,8 @@ import {
   getPreviewFrameCssSize,
   getPreviewFrameSize,
   getPreviewPresentationGeometry,
+  getPreviewDimensionOffset,
+  getPreviewSceneForView,
 } from '../preview-geometry';
 import { computePinchPan, computePinchZoom, getPointerCenter, getPointerDistance, type PointerPosition } from '../preview-gestures';
 
@@ -65,6 +67,7 @@ interface PreviewProps {
   hiddenRoles?: Set<string>;
   fitAllTrigger: number;
   selectedSheetId: string | null;
+  selectedViewId?: string | null;
   showGrid?: boolean;
   markerSize?: number;
   pointSize?: number;
@@ -114,6 +117,7 @@ export function Preview({
   hiddenRoles,
   fitAllTrigger,
   selectedSheetId,
+  selectedViewId,
   showGrid = true,
   markerSize = 5,
   pointSize = 8,
@@ -124,6 +128,10 @@ export function Preview({
   relatedObjectIds = [],
   onSelectObject,
 }: PreviewProps) {
+  const presentationData = useMemo(
+    () => getPreviewSceneForView(resolvedData, selectedSheetId ? null : selectedViewId),
+    [resolvedData, selectedSheetId, selectedViewId],
+  );
   const stageRef = useRef<HTMLDivElement>(null);
   const activePointersRef = useRef(new Map<number, PointerPosition>());
   const pinchStateRef = useRef<{
@@ -270,8 +278,8 @@ export function Preview({
 
     if (strokeNodes.length === 0) return;
 
-    const logicalFrame = getPreviewFrameSize(resolvedData, selectedSheetId, 'logical');
-    const physicalFrame = getPreviewFrameSize(resolvedData, selectedSheetId, 'physical');
+    const logicalFrame = getPreviewFrameSize(presentationData, selectedSheetId, 'logical');
+    const physicalFrame = getPreviewFrameSize(presentationData, selectedSheetId, 'physical');
     const screenScale = computePreviewScreenScale(logicalFrame, physicalFrame, 100);
     if (!screenScale) return;
 
@@ -300,7 +308,7 @@ export function Preview({
       node.style.strokeWidth = `${targetScreenPx}px`;
       node.style.vectorEffect = 'non-scaling-stroke';
     }
-  }, [geometryStrokeWidth, helperStrokeWidth, isPrintMode, previewLineMode, resolvedData, selectedSheetId, svgContent, visualMode, zoom]);
+  }, [geometryStrokeWidth, helperStrokeWidth, isPrintMode, previewLineMode, presentationData, resolvedData, selectedSheetId, svgContent, visualMode, zoom]);
 
   useLayoutEffect(() => {
     if (isPrintMode || visualMode === 'RenderedView' || !stageRef.current || !svgContent) return;
@@ -465,7 +473,7 @@ export function Preview({
     const containerHeight = stage.clientHeight - verticalPadding;
     // Both model preview and print-oriented preview fit against the physical
     // frame; their difference is in presentation policy, not geometry basis.
-    const frame = getPreviewFrameSize(resolvedData, selectedSheetId, 'physical');
+    const frame = getPreviewFrameSize(presentationData, selectedSheetId, 'physical');
     const fitZoom = computeFitZoomPercent(frame, containerWidth, containerHeight);
 
     if (fitZoom === null) return;
@@ -474,7 +482,7 @@ export function Preview({
     setPan({ x: 0, y: 0 });
     stage.scrollLeft = 0;
     stage.scrollTop = 0;
-  }, [resolvedData, selectedSheetId, setPan, setZoom]);
+  }, [presentationData, selectedSheetId, setPan, setZoom]);
 
   // Handle explicit "fit all" requests from the toolbar and initial render.
   useEffect(() => {
@@ -593,7 +601,7 @@ export function Preview({
 
   // Helper to render visual overlay SVG
   const renderOverlayLayer = () => {
-    const rData = resolvedData;
+    const rData = presentationData;
     if (!rData || !rData.bbox || !rData.objects) return null;
 
     if (isPrintMode || visualMode === 'RenderedView') return null;
@@ -623,9 +631,10 @@ export function Preview({
       }
     }
 
-    const renderObjects = (objectsMap: Record<string, ResolvedObject>, groupTransform: string) => (
+    const renderObjects = (objectsMap: Record<string, ResolvedObject>, groupTransform: string, presentationScale = sceneScaleFactor) => (
       <g transform={groupTransform}>
         {Object.entries(objectsMap).map(([id, obj]: [string, ResolvedObject]) => {
+            const s = screenScale.sceneUnitsPerPx / presentationScale;
             if (obj.meta?.visible === false) return null;
             const isRelated = relatedObjectIds.includes(id);
 
@@ -815,7 +824,7 @@ export function Preview({
                       if (dim.kind === 'linear' && dim.from && dim.to) {
                         const from = dim.from;
                         const to = dim.to;
-                        const offset = dim.offset || 10;
+                        const offset = getPreviewDimensionOffset(dim.offset, presentationScale);
                         
                         const dx = to.x - from.x;
                         const dy = to.y - from.y;
@@ -958,7 +967,7 @@ export function Preview({
             const viewBbox = calculateBoundingBox(view.objects, new Map());
             const scale = view.scaleFactor ?? 1;
             const tform = `translate(${vPlacement.x}, ${vPlacement.y}) scale(${scale}) translate(${-viewBbox.x}, ${-viewBbox.y})`;
-            return <g key={idx}>{renderObjects(view.objects, tform)}</g>;
+            return <g key={idx}>{renderObjects(view.objects, tform, Math.max(scale, 0.0001))}</g>;
           })}
         </svg>
       );
@@ -971,14 +980,14 @@ export function Preview({
     );
   };
 
-    const logicalPreviewFrame = resolvedData && !selectedSheetId && resolvedData.bbox
-      ? getPreviewFrameSize(resolvedData, selectedSheetId, 'logical')
+    const logicalPreviewFrame = presentationData && !selectedSheetId && presentationData.bbox
+      ? getPreviewFrameSize(presentationData, selectedSheetId, 'logical')
       : null;
-    const physicalPreviewFrame = resolvedData && !selectedSheetId && resolvedData.bbox
-      ? getPreviewFrameSize(resolvedData, selectedSheetId, 'physical')
+    const physicalPreviewFrame = presentationData && !selectedSheetId && presentationData.bbox
+      ? getPreviewFrameSize(presentationData, selectedSheetId, 'physical')
       : null;
-    const cssPreviewFrame = resolvedData && !selectedSheetId && resolvedData.bbox
-      ? getPreviewFrameCssSize(resolvedData, selectedSheetId)
+    const cssPreviewFrame = presentationData && !selectedSheetId && presentationData.bbox
+      ? getPreviewFrameCssSize(presentationData, selectedSheetId)
       : null;
     const modelPreviewDisplayFrame = !isPrintMode && logicalPreviewFrame && physicalPreviewFrame
       ? {

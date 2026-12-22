@@ -5,9 +5,18 @@ import {
   computePreviewScreenScale,
   getPreviewFrameSize,
   getPreviewPresentationGeometry,
+  getPreviewDimensionOffset,
+  getPreviewSceneForView,
 } from '../preview-geometry';
 
 describe('preview geometry', () => {
+  it('preserves zero and signed dimension offsets at scene and view scales', () => {
+    expect(getPreviewDimensionOffset(0, 0.25)).toBe(0);
+    expect(getPreviewDimensionOffset(-10, 0.25)).toBe(-40);
+    expect(getPreviewDimensionOffset(10, 2)).toBe(5);
+    expect(getPreviewDimensionOffset(undefined, 0.25)).toBe(60);
+    expect(getPreviewDimensionOffset(10, 0)).toBe(10);
+  });
   const createScene = (unit: ResolvedScene['unit']): ResolvedScene => ({
     unit,
     autoSize: true,
@@ -16,6 +25,25 @@ describe('preview geometry', () => {
     parameters: {},
     values: {},
     bbox: { x: 0, y: 0, width: 10, height: 10 },
+  });
+
+  it('uses the selected view scale and bounds for the preview frame', () => {
+    const scene: ResolvedScene = {
+      ...createScene('mm'),
+      scale: '1:4',
+      scaleFactor: 0.25,
+      views: {
+        detail: {
+          id: 'detail', target: 'panel', scale: '2:1', scaleFactor: 2,
+          objects: {}, bbox: { x: 10, y: 20, width: 40, height: 20 },
+        },
+      },
+    };
+    const view = getPreviewSceneForView(scene, 'detail')!;
+    expect(view.bbox).toEqual({ x: 5, y: 10, width: 20, height: 10 });
+    expect(view.scaleFactor).toBe(2);
+    expect(getPreviewFrameSize(view, null, 'logical')).toEqual({ width: 44, height: 24 });
+    expect(getPreviewSceneForView(scene, 'missing')).toBe(scene);
   });
 
   it('keeps the same logical preview frame for mm and m scenes with identical geometry', () => {

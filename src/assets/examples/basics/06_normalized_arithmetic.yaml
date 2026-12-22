@@ -1,0 +1,33 @@
+version: 0.5
+meta:
+  name: 06. Normalized Arithmetic
+  description: Calculate lengths and areas using parameters in different units.
+
+scene:
+  unit: mm
+  padding: 10
+  autoSize: true
+
+parameters:
+  width: { type: length, default: 12cm }
+  height: { type: length, default: 80mm }
+
+derived:
+  halfWidth: width / 2
+  halfHeight: height / 2
+  # Explicit conversion also works with the previously published Core.
+  # The updated evaluator accepts width * height directly.
+  areaInSquareMillimeters: (width / 1mm) * (height / 1mm)
+  areaInSquareMeters: (width / 1m) * (height / 1m)
+
+objects:
+  panel:
+    type: rect
+    size: [width, height]
+    place: { topLeft: [0, 0] }
+    meta: { fill: "#e2e8f0", stroke: "#64748b" }
+  inset:
+    type: rect
+    size: [halfWidth, halfHeight]
+    place: { center: panel.center }
+    meta: { fill: "#bfdbfe", stroke: "#2563eb" }
