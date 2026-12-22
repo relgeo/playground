@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { RelGeoDocument } from '@relgeo/core';
+import type { LengthUnit, RelGeoDocument } from '@relgeo/core';
 import {
   createParameterMetadata,
+  parameterInputOverride,
+  parameterInputValue,
   validateParameterDraft,
   type ParameterMetadata,
+  type ParameterOverride,
+  type ParameterOverrides,
 } from '../../parameter-controls';
 
 interface LeafParam extends ParameterMetadata {
@@ -21,6 +25,7 @@ function extractLeaves(
   typeVal: unknown,
   path: string,
   leaves: LeafParam[],
+  sceneUnit: LengthUnit,
   customLabel?: string,
 ) {
   if (val && typeof val === 'object' && !Array.isArray(val) && 'default' in val) {
@@ -32,7 +37,7 @@ function extractLeaves(
     const actualStep = pObj.step !== undefined ? pObj.step : stepVal;
     const actualLabel = typeof pObj.label === 'string' ? pObj.label : customLabel;
 
-    extractLeaves(key, actualVal, actualMin, actualMax, actualStep, actualType, path, leaves, actualLabel);
+    extractLeaves(key, actualVal, actualMin, actualMax, actualStep, actualType, path, leaves, sceneUnit, actualLabel);
     return;
   }
 
@@ -50,6 +55,7 @@ function extractLeaves(
         typeVal,
         `${path}[${idx}]`,
         leaves,
+        sceneUnit,
         customLabel,
       );
     });
@@ -70,36 +76,19 @@ function extractLeaves(
         typeVal,
         `${path}.${childKey}`,
         leaves,
+        sceneUnit,
         customLabel,
       );
     });
     return;
   }
 
-  const metadata = createParameterMetadata(val, typeVal, minVal, maxVal, stepVal);
+  const metadata = createParameterMetadata(val, typeVal, minVal, maxVal, stepVal, sceneUnit);
   if (!metadata) return;
   leaves.push({ path, label: key, customLabel, ...metadata });
 }
 
-function getValueByPath(obj: Record<string, unknown> | null | undefined, path: string): number | undefined {
-  if (!obj) return undefined;
-  const parts = path.split(/\.|(?=\[)/);
-  let current: unknown = obj;
-  for (const part of parts) {
-    if (current === undefined || current === null) return undefined;
-    if (part.startsWith('[')) {
-      const idx = parseInt(part.slice(1, -1), 10);
-      if (!Array.isArray(current)) return undefined;
-      current = current[idx];
-    } else {
-      if (typeof current !== 'object') return undefined;
-      current = (current as Record<string, unknown>)[part];
-    }
-  }
-  return typeof current === 'number' && Number.isFinite(current) ? current : undefined;
-}
-
-function getLeaves(doc: RelGeoDocument | null | undefined): LeafParam[] {
+function getLeaves(doc: RelGeoDocument | null | undefined, sceneUnit: LengthUnit): LeafParam[] {
   if (!doc?.parameters) return [];
 
   const leaves: LeafParam[] = [];
@@ -118,27 +107,26 @@ function getLeaves(doc: RelGeoDocument | null | undefined): LeafParam[] {
       stepVal = pObj.step;
       typeVal = pObj.type;
       const customLabel = typeof pObj.label === 'string' ? pObj.label : undefined;
-      extractLeaves(key, val, minVal, maxVal, stepVal, typeVal, key, leaves, customLabel);
+      extractLeaves(key, val, minVal, maxVal, stepVal, typeVal, key, leaves, sceneUnit, customLabel);
       return;
     }
 
-    extractLeaves(key, val, minVal, maxVal, stepVal, typeVal, key, leaves);
+    extractLeaves(key, val, minVal, maxVal, stepVal, typeVal, key, leaves, sceneUnit);
   });
   return leaves;
 }
 
 interface ParametersCardProps {
   doc: RelGeoDocument | null | undefined;
-  paramOverrides: Record<string, number>;
-  onParamChange: (key: string, value: number) => void;
-  baselineOverrides: Record<string, number>;
+  paramOverrides: ParameterOverrides;
+  onParamChange: (key: string, value: ParameterOverride) => void;
+  baselineOverrides: ParameterOverrides;
   resetSignal: number;
   onResetStateChange?: (state: {
     hasValueChanges: boolean;
     hasDraftChanges: boolean;
     hasInvalidDrafts: boolean;
   }) => void;
-  resolvedValues: Record<string, number>;
   baselineKey: string;
 }
 
@@ -149,16 +137,16 @@ export function ParametersCard({
   baselineOverrides,
   resetSignal,
   onResetStateChange,
-  resolvedValues,
   baselineKey,
 }: ParametersCardProps) {
-  const leaves = useMemo(() => getLeaves(doc), [doc]);
+  const sceneUnit = doc?.scene?.unit ?? 'px';
+  const leaves = useMemo(() => getLeaves(doc, sceneUnit), [doc, sceneUnit]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const initializedBaseline = useRef<string | null>(null);
   const appliedResetSignal = useRef(resetSignal);
   const leafSignature = leaves
-    .map((leaf) => `${leaf.path}:${leaf.defaultValue}:${leaf.min ?? ''}:${leaf.max ?? ''}:${leaf.step}`)
+    .map((leaf) => `${leaf.path}:${leaf.defaultValue}:${leaf.inputUnit ?? ''}:${leaf.min ?? ''}:${leaf.max ?? ''}:${leaf.step}`)
     .join('|');
   const baselineSignature = `${baselineKey}|${leafSignature}`;
 
@@ -167,29 +155,29 @@ export function ParametersCard({
     initializedBaseline.current = baselineSignature;
     setDrafts(Object.fromEntries(leaves.map((leaf) => [
       leaf.path,
-      String(paramOverrides[leaf.path] ?? leaf.defaultValue),
+      String(parameterInputValue(paramOverrides[leaf.path], leaf, sceneUnit)),
     ])));
     setErrors({});
-  }, [baselineSignature, leaves, paramOverrides]);
+  }, [baselineSignature, leaves, paramOverrides, sceneUnit]);
 
   useEffect(() => {
     if (appliedResetSignal.current === resetSignal) return;
     appliedResetSignal.current = resetSignal;
     setDrafts(Object.fromEntries(leaves.map((leaf) => [
       leaf.path,
-      String(paramOverrides[leaf.path] ?? leaf.defaultValue),
+      String(parameterInputValue(paramOverrides[leaf.path], leaf, sceneUnit)),
     ])));
     setErrors({});
-  }, [leaves, paramOverrides, resetSignal]);
+  }, [leaves, paramOverrides, resetSignal, sceneUnit]);
 
   const resetState = useMemo(() => {
     const hasValueChanges = leaves.some((leaf) => {
-      const currentValue = paramOverrides[leaf.path] ?? leaf.defaultValue;
-      const baselineValue = baselineOverrides[leaf.path] ?? leaf.defaultValue;
+      const currentValue = parameterInputValue(paramOverrides[leaf.path], leaf, sceneUnit);
+      const baselineValue = parameterInputValue(baselineOverrides[leaf.path], leaf, sceneUnit);
       return currentValue !== baselineValue;
     });
     const hasDraftChanges = leaves.some((leaf) => {
-      const currentValue = paramOverrides[leaf.path] ?? leaf.defaultValue;
+      const currentValue = parameterInputValue(paramOverrides[leaf.path], leaf, sceneUnit);
       return drafts[leaf.path] !== undefined && drafts[leaf.path] !== String(currentValue);
     });
     return {
@@ -197,7 +185,7 @@ export function ParametersCard({
       hasDraftChanges,
       hasInvalidDrafts: Object.keys(errors).length > 0,
     };
-  }, [baselineOverrides, drafts, errors, leaves, paramOverrides]);
+  }, [baselineOverrides, drafts, errors, leaves, paramOverrides, sceneUnit]);
 
   useEffect(() => {
     onResetStateChange?.(resetState);
@@ -208,8 +196,7 @@ export function ParametersCard({
   return (
     <div className="parameters-list">
       {leaves.map((leaf) => {
-        const value = paramOverrides[leaf.path] ?? leaf.defaultValue;
-        const resolvedValue = getValueByPath(resolvedValues, leaf.path);
+        const value = parameterInputValue(paramOverrides[leaf.path], leaf, sceneUnit);
         const label = leaf.customLabel ?? leaf.label;
         const inputId = `parameter-input-${leaf.path.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
         const errorId = `${inputId}-error`;
@@ -219,35 +206,37 @@ export function ParametersCard({
           <div key={leaf.path} className="param-item">
             <div className="param-row">
               <label className="param-name" htmlFor={inputId}>{label}</label>
-              <span className="param-value">{resolvedValue?.toFixed(2) ?? value}</span>
             </div>
-            <input
-              id={inputId}
-              type="number"
-              inputMode="decimal"
-              aria-label={label}
-              aria-invalid={error ? 'true' : 'false'}
-              aria-describedby={error ? errorId : undefined}
-              min={leaf.min}
-              max={leaf.max}
-              step={leaf.step}
-              value={drafts[leaf.path] ?? String(value)}
-              onChange={(event) => {
-                const nextDraft = event.currentTarget.value;
-                setDrafts((previous) => ({ ...previous, [leaf.path]: nextDraft }));
-                const validation = validateParameterDraft(nextDraft, leaf);
-                if (!validation.valid || validation.value === undefined) {
-                  setErrors((previous) => ({ ...previous, [leaf.path]: validation.message ?? 'Enter a valid number.' }));
-                  return;
-                }
-                setErrors((previous) => {
-                  const next = { ...previous };
-                  delete next[leaf.path];
-                  return next;
-                });
-                onParamChange(leaf.path, validation.value);
-              }}
-            />
+            <div className="param-input-wrap">
+              <input
+                id={inputId}
+                type="number"
+                inputMode="decimal"
+                aria-label={label}
+                aria-invalid={error ? 'true' : 'false'}
+                aria-describedby={[leaf.inputUnit ? `${inputId}-unit` : '', error ? errorId : ''].filter(Boolean).join(' ') || undefined}
+                min={leaf.min}
+                max={leaf.max}
+                step={leaf.step}
+                value={drafts[leaf.path] ?? String(value)}
+                onChange={(event) => {
+                  const nextDraft = event.currentTarget.value;
+                  setDrafts((previous) => ({ ...previous, [leaf.path]: nextDraft }));
+                  const validation = validateParameterDraft(nextDraft, leaf);
+                  if (!validation.valid || validation.value === undefined) {
+                    setErrors((previous) => ({ ...previous, [leaf.path]: validation.message ?? 'Enter a valid number.' }));
+                    return;
+                  }
+                  setErrors((previous) => {
+                    const next = { ...previous };
+                    delete next[leaf.path];
+                    return next;
+                  });
+                  onParamChange(leaf.path, parameterInputOverride(validation.value, leaf));
+                }}
+              />
+              {leaf.inputUnit && <span id={`${inputId}-unit`} className="param-input-unit">{leaf.inputUnit}</span>}
+            </div>
             {error && <p id={errorId} className="param-error" role="alert">{error}</p>}
           </div>
         );

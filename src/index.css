@@ -1548,10 +1548,22 @@ button:disabled {
   font-weight: 600;
 }
 
-.param-value {
+.param-input-wrap {
+  position: relative;
+}
+
+.param-input-unit {
+  position: absolute;
+  right: 1.5rem;
+  top: 50%;
+  transform: translateY(-50%);
   color: var(--brand);
-  font-family: var(--font-mono);
   font-size: 0.8rem;
+  pointer-events: none;
+}
+
+.param-input-wrap:has(.param-input-unit) input {
+  padding-right: 4rem;
 }
 
 .param-item input[type='number'] {

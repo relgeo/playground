@@ -64,6 +64,13 @@ Tambahkan tombol toggle pada ujung kanan title bar editor.
 Ganti range slider dengan `input type="number"` untuk parameter numerik di panel parameter.
 
 - Nilai parameter dapat diketik langsung.
+- Untuk `length`, satuan input mengikuti suffix eksplisit pada `default`.
+  Jika tidak ada suffix, gunakan `scene.unit` (default `px`). Satuan tampil
+  di samping input dan ikut dikirim bersama override, misalnya `0.2m`.
+- Nilai profile dan batas `min`, `max`, serta `step` dikonversi ke satuan
+  input untuk ditampilkan dan dibandingkan. Pergantian profile mempertahankan
+  satuan input dari `default`. Nilai numerik di kanan label tidak ditampilkan
+  ketika tersedia input angka.
 - Hormati `min` dan `max` yang dinyatakan oleh parameter.
 - Jika parameter memiliki `step` positif, gunakan sebagai kenaikan spinner. Jika tidak, usulan algoritmanya: hitung rentang `max - min`, bagi 100, lalu bulatkan ke atas ke angka sederhana pertama pada pola `1, 2, 5 × 10ⁿ`. Contoh: rentang 100 memberi step 1; rentang 10 memberi 0.1; rentang 5 memberi 0.05.
 - Jika rentang tidak tersedia atau tidak valid, gunakan step `0.1`.

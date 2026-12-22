@@ -2,6 +2,7 @@ import type { RelGeoDocument, ResolvedScene } from '@relgeo/core';
 import type { AnalysisResult, PreviousAnalysisState, ResultProvenance } from '@relgeo/language-service';
 import type { InspectorDependencyGraphEntry } from './inspector-helpers';
 import type { RenderRequest } from '@relgeo/renderer-svg';
+import type { ParameterOverrides } from './parameter-controls';
 
 export type InspectorTab = 'resolved' | 'values' | 'errors' | 'graph' | 'bom';
 export type DragState = { startX: number; startY: number; originX: number; originY: number } | null;
@@ -40,7 +41,7 @@ export interface WorkerRequest extends WorkerDocumentIdentity {
   sourceRevision?: string;
   provenance?: ResultProvenance[];
   profile?: string | null;
-  overrides?: Record<string, number>;
+  overrides?: ParameterOverrides;
   selectedSheetId?: string | null;
   showDimensions?: boolean;
   showAnnotations?: boolean;
