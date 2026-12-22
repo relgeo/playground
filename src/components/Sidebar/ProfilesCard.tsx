@@ -1,11 +1,11 @@
 import type { RelGeoDocument } from '@relgeo/core';
-import { getProfileOverrides } from '../../parameter-controls';
+import { getProfileOverrides, type ParameterOverrides } from '../../parameter-controls';
 
 interface ProfilesCardProps {
   doc: RelGeoDocument | null | undefined;
   selectedProfile: string | null;
   setSelectedProfile: (name: string | null) => void;
-  setParamOverrides: (overrides: Record<string, number>) => void;
+  setParamOverrides: (overrides: ParameterOverrides) => void;
 }
 
 export function ProfilesCard({
@@ -16,7 +16,7 @@ export function ProfilesCard({
 }: ProfilesCardProps) {
   if (!doc?.profiles || Object.keys(doc.profiles).length === 0) return null;
 
-  const handleSelect = (name: string | null, overrides: Record<string, number> = {}) => {
+  const handleSelect = (name: string | null, overrides: ParameterOverrides = {}) => {
     setSelectedProfile(name);
     setParamOverrides(overrides);
   };

@@ -5,18 +5,40 @@ import {
   getParameterStep,
   hasParameterValueChanges,
   normalizeParameterBounds,
+  parameterInputOverride,
+  parameterInputValue,
   validateParameterDraft,
 } from '../parameter-controls';
 
 describe('numeric parameter metadata', () => {
   it('preserves declared bounds and explicit spinner steps', () => {
-    expect(createParameterMetadata(2.5, 'length', '1cm', '5cm', 0.5)).toEqual({
+    expect(createParameterMetadata('2.5cm', 'length', '1cm', '5cm', '0.5cm', 'mm')).toEqual({
       defaultValue: 2.5,
       type: 'length',
+      inputUnit: 'cm',
       min: 1,
       max: 5,
       step: 0.5,
     });
+  });
+
+  it('keeps the default length unit for input and converts bounds into it', () => {
+    const metadata = createParameterMetadata('0.15m', 'length', '10mm', '30cm', '5mm', 'mm')!;
+    expect(metadata).toEqual({ defaultValue: 0.15, type: 'length', inputUnit: 'm', min: 0.01, max: 0.3, step: 0.005 });
+    expect(parameterInputValue('150mm', metadata, 'mm')).toBe(0.15);
+    expect(parameterInputValue(200, metadata, 'mm')).toBe(0.2);
+    expect(parameterInputOverride(0.2, metadata)).toBe('0.2m');
+    expect(validateParameterDraft('0.005', metadata).valid).toBe(false);
+  });
+
+  it('uses the scene unit for unitless length defaults and infers length shorthand', () => {
+    expect(createParameterMetadata(150, 'length', undefined, undefined, undefined, 'mm')).toMatchObject({
+      defaultValue: 150, inputUnit: 'mm',
+    });
+    expect(createParameterMetadata('0.15m', undefined, undefined, undefined, undefined, 'mm')).toMatchObject({
+      defaultValue: 0.15, type: 'length', inputUnit: 'm',
+    });
+    expect(createParameterMetadata(3, 'number', undefined, undefined, undefined, 'mm')?.inputUnit).toBeUndefined();
   });
 
   it('uses the documented 1, 2, 5 step rounding for valid ranges', () => {
@@ -62,7 +84,7 @@ describe('numeric parameter drafts', () => {
   it('normalizes direct and wrapped profile values into parameter paths', () => {
     expect(getProfileOverrides({ width: 15, nested: { height: '2cm' } })).toEqual({
       width: 15,
-      'nested.height': 2,
+      'nested.height': '2cm',
     });
     expect(getProfileOverrides({ overrides: { width: 20 } })).toEqual({ width: 20 });
   });

@@ -732,13 +732,12 @@ test('renders numeric parameter metadata and preserves invalid drafts outside pr
   await expect(radiusInput).toHaveValue('3.7');
   await expect(radiusInput).toHaveAttribute('aria-invalid', 'false');
 
-  const radiusRow = radiusInput.locator('..');
-  await expect.poll(() => radiusRow.locator('.param-value').textContent()).toContain('3.70');
+  await expect(radiusInput).toHaveValue('3.7');
 
   await radiusInput.fill('');
   await expect(radiusInput).toHaveAttribute('aria-invalid', 'true');
   await expect(radiusInput).toHaveAttribute('aria-describedby', /-error$/);
-  await expect(radiusInput.locator('..').getByRole('alert')).toHaveText('Enter a value.');
+  await expect(radiusInput.locator('../..').getByRole('alert')).toHaveText('Enter a value.');
   await expect(radiusInput).toHaveValue('');
 });
 
@@ -780,6 +779,49 @@ objects:
   await reset.click();
   await expect(widthInput).toHaveValue('10');
   await expect(reset).toBeDisabled();
+});
+
+test('keeps the declared length unit through edits, profiles and reset', async ({ page }) => {
+  await openPlayground(page);
+  await page.getByRole('textbox', { name: 'RelGeo DSL source editor' }).fill(`version: 0.5
+scene: { unit: mm }
+parameters:
+  wall: { type: length, default: 0.15m, min: 10mm, max: 30cm, step: 5mm }
+profiles:
+  thick: { wall: 200mm }
+objects:
+  box: { type: rect, size: [wall, 100mm] }
+`);
+  await waitForReady(page);
+
+  const input = page.getByRole('spinbutton', { name: 'wall', exact: true });
+  await expect(input).toHaveValue('0.15');
+  await expect(input).toHaveAttribute('min', '0.01');
+  await expect(input).toHaveAttribute('max', '0.3');
+  await expect(input).toHaveAttribute('step', '0.005');
+  await expect(input.locator('..').getByText('m', { exact: true })).toBeVisible();
+  await expect(input.locator('../..').locator('.param-value')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Values' }).click();
+  const resolvedWall = page.locator('.inspector-value-card').filter({ hasText: 'wall' }).locator('.inspector-value-result');
+  await expect(resolvedWall).toHaveText('150');
+  await input.fill('0.2');
+  await expect(input).toHaveAttribute('aria-invalid', 'false');
+  await expect(resolvedWall).toHaveText('200');
+  await input.fill('0.005');
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  await expect(resolvedWall).toHaveText('200');
+
+  await page.getByRole('button', { name: 'Parameter Profiles' }).click();
+  await page.getByRole('button', { name: 'thick', exact: true }).click();
+  await expect(input).toHaveValue('0.2');
+  await input.fill('0.25');
+  await expect(resolvedWall).toHaveText('250');
+  await page.getByRole('button', { name: 'Reset parameters' }).click();
+  await expect(input).toHaveValue('0.2');
+  await expect(resolvedWall).toHaveText('200');
+  await page.getByRole('button', { name: 'Default', exact: true }).click();
+  await expect(input).toHaveValue('0.15');
+  await expect(resolvedWall).toHaveText('150');
 });
 
 test('keeps read-only source unchanged and gives Escape two stages', async ({ page }) => {

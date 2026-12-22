@@ -49,7 +49,7 @@ import {
   getNextWorkerRequestId,
 } from './worker-sequencing';
 import { WorkerLifecycle, type WorkerLifecycleFailure } from './worker-lifecycle';
-import { getProfileOverrides } from './parameter-controls';
+import { getProfileOverrides, type ParameterOverride, type ParameterOverrides } from './parameter-controls';
 import {
   DEFAULT_DISPLAY_PREFERENCES,
   DEFAULT_MODE_DISPLAY_PREFERENCES,
@@ -193,7 +193,7 @@ function App() {
   const [lastSuccessfulRender, setLastSuccessfulRender] =
     useState<PlaygroundRenderSnapshot | null>(null);
   const [lastSuccessfulCode, setLastSuccessfulCode] = useState<string | null>(null);
-  const [paramOverrides, setParamOverrides] = useState<Record<string, number>>({});
+  const [paramOverrides, setParamOverrides] = useState<ParameterOverrides>({});
   const [parameterResetSignal, setParameterResetSignal] = useState(0);
   const [parameterResetState, setParameterResetState] = useState({
     hasValueChanges: false,
@@ -1269,8 +1269,8 @@ function App() {
     }
   };
 
-  const handleParamChange = (key: string, value: number) => {
-    if (!Number.isFinite(value)) return;
+  const handleParamChange = (key: string, value: ParameterOverride) => {
+    if (typeof value === 'number' && !Number.isFinite(value)) return;
     setParamOverrides((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -1695,7 +1695,6 @@ function App() {
                   baselineOverrides={parameterBaselineOverrides}
                   resetSignal={parameterResetSignal}
                   onResetStateChange={handleParameterResetStateChange}
-                  resolvedValues={displayResolvedData?.values ?? {}}
                   baselineKey={`${activeDocumentId ?? `example:${selectedExample}`}:${selectedProfile ?? 'default'}:${code}`}
                 />
               </Suspense>

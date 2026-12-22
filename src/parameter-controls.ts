@@ -1,3 +1,8 @@
+import { normalizeUnit, type LengthUnit } from '@relgeo/core';
+
+export type ParameterOverride = number | string;
+export type ParameterOverrides = Record<string, ParameterOverride>;
+
 export interface ParameterBounds {
   min?: number;
   max?: number;
@@ -7,6 +12,7 @@ export interface ParameterMetadata extends ParameterBounds {
   defaultValue: number;
   step: number;
   type?: string;
+  inputUnit?: LengthUnit;
 }
 
 export interface ParameterDraftValidation {
@@ -18,6 +24,36 @@ export interface ParameterDraftValidation {
 const NUMERIC_PARAMETER_TYPES = new Set(['number', 'length', 'angle', 'percent']);
 const NUMERIC_DRAFT_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const NUMERIC_METADATA_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(?:[a-z%]+)?$/i;
+const LENGTH_LITERAL = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)(px|mm|cm|m|in)$/;
+
+function explicitLengthUnit(value: unknown): LengthUnit | undefined {
+  if (typeof value !== 'string') return undefined;
+  return value.trim().match(LENGTH_LITERAL)?.[2] as LengthUnit | undefined;
+}
+
+/** Values without a suffix use the resolver's scene unit. */
+export function lengthInUnit(value: unknown, sceneUnit: LengthUnit, inputUnit: LengthUnit): number | undefined {
+  const numeric = toFiniteNumber(value);
+  const literal = numeric === undefined ? value : `${numeric}${sceneUnit}`;
+  if (!explicitLengthUnit(literal)) return undefined;
+  const converted = normalizeUnit(literal, inputUnit);
+  // Remove floating-point noise introduced by unit conversion in the editor.
+  return typeof converted === 'number' && Number.isFinite(converted)
+    ? Number(converted.toPrecision(15)) : undefined;
+}
+
+export function parameterInputValue(
+  value: ParameterOverride | undefined, metadata: ParameterMetadata, sceneUnit: LengthUnit,
+): number {
+  if (value === undefined) return metadata.defaultValue;
+  return (metadata.inputUnit
+    ? lengthInUnit(value, sceneUnit, metadata.inputUnit)
+    : parseNumericMetadataValue(value)) ?? metadata.defaultValue;
+}
+
+export function parameterInputOverride(value: number, metadata: ParameterMetadata): ParameterOverride {
+  return metadata.inputUnit ? `${value}${metadata.inputUnit}` : value;
+}
 
 export function toFiniteNumber(value: unknown): number | undefined {
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
@@ -77,8 +113,27 @@ export function createParameterMetadata(
   minValue: unknown,
   maxValue: unknown,
   stepValue: unknown,
+  sceneUnit: LengthUnit = 'px',
 ): ParameterMetadata | undefined {
   if (!isNumericParameterType(type)) return undefined;
+  const inputUnit = type === 'length' || (type == null && explicitLengthUnit(defaultValue))
+    ? explicitLengthUnit(defaultValue) ?? sceneUnit : undefined;
+  if (inputUnit) {
+    const parsedDefault = lengthInUnit(defaultValue, sceneUnit, inputUnit);
+    if (parsedDefault === undefined) return undefined;
+    const min = lengthInUnit(minValue, sceneUnit, inputUnit);
+    const max = lengthInUnit(maxValue, sceneUnit, inputUnit);
+    const bounds = min !== undefined && max !== undefined && min > max ? {} : { min, max };
+    const step = lengthInUnit(stepValue, sceneUnit, inputUnit);
+    return {
+      defaultValue: parsedDefault,
+      type: 'length',
+      inputUnit,
+      ...(bounds.min === undefined ? {} : { min: bounds.min }),
+      ...(bounds.max === undefined ? {} : { max: bounds.max }),
+      step: step !== undefined && step > 0 ? step : autoStep(bounds.min, bounds.max),
+    };
+  }
   const parsedDefault = parseNumericMetadataValue(defaultValue);
   if (parsedDefault === undefined) return undefined;
 
@@ -110,11 +165,11 @@ export function validateParameterDraft(
   return { valid: true, value };
 }
 
-export function getProfileOverrides(profile: unknown): Record<string, number> {
+export function getProfileOverrides(profile: unknown): ParameterOverrides {
   const source = profile && typeof profile === 'object' && !Array.isArray(profile) && 'overrides' in profile
     ? (profile as Record<string, unknown>).overrides
     : profile;
-  const overrides: Record<string, number> = {};
+  const overrides: ParameterOverrides = {};
 
   const visit = (value: unknown, path: string) => {
     if (value && typeof value === 'object' && !Array.isArray(value)) {
@@ -125,7 +180,10 @@ export function getProfileOverrides(profile: unknown): Record<string, number> {
     }
 
     const parsed = parseNumericMetadataValue(value);
-    if (path && parsed !== undefined) overrides[path] = parsed;
+    if (path && parsed !== undefined) {
+      // Keep explicit lengths intact for the resolver and the input unit conversion.
+      overrides[path] = explicitLengthUnit(value) ? String(value).trim() : parsed;
+    }
   };
 
   visit(source, '');
@@ -133,8 +191,8 @@ export function getProfileOverrides(profile: unknown): Record<string, number> {
 }
 
 export function hasParameterValueChanges(
-  current: Record<string, number>,
-  baseline: Record<string, number>,
+  current: ParameterOverrides,
+  baseline: ParameterOverrides,
 ): boolean {
   const keys = new Set([...Object.keys(current), ...Object.keys(baseline)]);
   return [...keys].some((key) => current[key] !== baseline[key]);
